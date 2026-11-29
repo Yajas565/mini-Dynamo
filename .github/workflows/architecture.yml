@@ -1,0 +1,33 @@
+name: architecture
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  blueprint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install pytest jsonschema
+      - name: Explorer bundle is up to date
+        run: |
+          cd docs/architecture-explorer && node build.mjs
+          git diff --exit-code -- ../../src/index.html
+      - name: Docs are generated from the data model
+        run: python3 tools/generate_docs.py --check
+      - name: Fetch NVIDIA Dynamo at the analysed commit
+        run: |
+          COMMIT=$(python3 -c "import json;print(json.load(open('docs/architecture-explorer/data/architecture.json'))['meta']['dynamo_commit'])")
+          git clone --filter=blob:none --no-checkout https://github.com/ai-dynamo/dynamo.git /tmp/dynamo
+          git -C /tmp/dynamo checkout "$COMMIT"
+      - name: Architecture consistency tests
+        env:
+          DYNAMO_SRC: /tmp/dynamo
+        run: python3 -m pytest tests/architecture -q

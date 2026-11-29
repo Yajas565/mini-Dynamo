@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini Dynamo · Architecture Explorer</title>
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">Mini Dynamo <small>architecture explorer</small></div>
+    <div class="search"><input id="q" placeholder="Search ids, names, text…  ( / )" autocomplete="off"></div>
+    <nav class="layers" id="layers" aria-label="Architecture layers"></nav>
+    <div class="tools">
+      <button id="btn-zout" title="Zoom out">−</button><button id="btn-zin" title="Zoom in">+</button>
+      <button id="btn-fit" title="Fit to screen">Fit</button>
+      <button id="btn-expand" title="Collapse / expand all groups">Groups</button>
+      <button id="btn-reset" title="Reset layout">Reset</button>
+      <button id="btn-tl" title="Show / hide timeline">Timeline</button>
+    </div>
+  </header>
+  <aside class="nav" id="nav" aria-label="Catalogs"></aside>
+  <main class="canvas">
+    <svg id="svg" role="img" aria-label="Architecture canvas"></svg>
+    <div class="layer-desc" id="layer-desc"></div>
+    <div class="legend">
+      <span><i class="swatch" style="border-color:var(--fe)"></i>frontend</span>
+      <span><i class="swatch" style="border-color:var(--wk)"></i>worker</span>
+      <span><i class="swatch" style="border-color:var(--gpu)"></i>GPU</span>
+      <span><i class="swatch" style="border-color:var(--sh)"></i>shared</span>
+      <span><i class="swatch" style="border-color:var(--ext);border-top-style:dashed"></i>external</span>
+      <span>── sync/async</span><span>┄ event</span><span>– – control</span><span>━ data</span>
+    </div>
+    <div class="zoom-ind" id="zoom"></div>
+  </main>
+  <aside class="side">
+    <div class="tabs"><button class="on" data-tab="insp">Inspector</button><button data-tab="nb">Notebook</button></div>
+    <div class="pane insp" id="insp"></div>
+    <div class="pane hidden" id="nb"></div>
+  </aside>
+  <section class="timeline">
+    <div class="tl-bar">
+      <select id="wf-select"></select>
+      <button id="btn-prev" title="Previous step (←)">◀</button>
+      <button id="btn-play" title="Play / pause">▶</button>
+      <button id="btn-next" title="Next step (→)">▶|</button>
+      <span class="info" id="tl-info"></span>
+    </div>
+    <div class="tl-steps" id="tl-steps"></div>
+  </section>
+</div>
+<script id="md-data" type="application/json">/*__DATA__*/</script>
+<script>/*__JS__*/</script>
+</body>
+</html>

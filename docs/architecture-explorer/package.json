@@ -1,0 +1,13 @@
+{
+  "name": "mini-dynamo-architecture-explorer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive, data-driven explorer for the Mini Dynamo architecture. Zero runtime dependencies.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "node build.mjs && node serve.mjs",
+    "check": "node build.mjs && cd ../.. && python3 -m pytest tests/architecture -q"
+  },
+  "license": "Apache-2.0"
+}

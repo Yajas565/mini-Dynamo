@@ -1,0 +1,8 @@
+{"v":1,"type":"register","payload":{"worker_id":"w-1","protocol_version":1,"role":"aggregated","model":"mock-1","request_addr":"127.0.0.1:9001","kv_block_size":16,"kv_capacity_blocks":4096,"engine":"mock"}}
+{"v":1,"type":"register","payload":{"worker_id":"w-p0","protocol_version":1,"role":"prefill","model":"mock-1","request_addr":"127.0.0.1:9002","kv_transfer_addr":"127.0.0.1:9502","kv_block_size":16,"kv_capacity_blocks":4096,"engine":"vllm","gpu":{"index":0,"name":"NVIDIA L4","memory_mib":23034}}}
+{"v":1,"type":"register_ack","payload":{"lease_ttl_ms":3000,"heartbeat_ms":1000}}
+{"v":1,"type":"register_reject","payload":{"reason":"protocol_version 2 != 1"}}
+{"v":1,"type":"heartbeat","payload":{"seq":3,"queue_depth":2,"in_flight":8,"kv_blocks_used":512,"active_prefill_tokens":2048,"active_decode_blocks":300,"completed_total":120}}
+{"v":1,"type":"draining","payload":{}}
+{"v":1,"type":"deregister","payload":{}}
+{"v":1,"type":"kv_events","payload":{"worker_id":"w-1","events":[{"event_id":17,"data":{"stored":{"parent_hash":null,"blocks":[123,456]}}},{"event_id":18,"data":{"removed":{"blocks":[123]}}},{"event_id":19,"data":"cleared"}]}}

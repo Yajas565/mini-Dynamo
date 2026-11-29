@@ -1,0 +1,18 @@
+flowchart LR
+  subgraph G0["Host A (GPU server)"]
+    CT_01["CT-01<br/>md-frontend"]
+    CT_02["CT-02<br/>md-worker"]
+    CT_03["CT-03<br/>md-engine-vllm"]
+    X_GPU(["X-GPU<br/>GPU"])
+  end
+  subgraph G1["Anywhere"]
+    CT_04["CT-04<br/>md-bench"]
+    X_PROM(["X-PROM<br/>Prometheus"])
+  end
+  CT_04 -- ":8000" --> CT_01
+  CT_01 -- "127.0.0.1:9000+i" --> CT_02
+  CT_02 -- "127.0.0.1:7000" --> CT_01
+  CT_02 -- "127.0.0.1:8100+i" --> CT_03
+  CT_03 -- "CUDA_VISIBLE_DEVICES=i" --> X_GPU
+  X_PROM -- ":8000/metrics" --> CT_01
+  X_PROM -- ":9100+i/metrics" --> CT_02

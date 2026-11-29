@@ -1,0 +1,4 @@
+{"v":1,"type":"register","payload":{"worker_id":"w-1","protocol_version":2,"role":"aggregated","model":"m","request_addr":"127.0.0.1:9001","kv_block_size":16,"kv_capacity_blocks":1}}
+{"v":1,"type":"register","payload":{"worker_id":"w-p","protocol_version":1,"role":"prefill","model":"m","request_addr":"127.0.0.1:9001","kv_block_size":16,"kv_capacity_blocks":1}}
+{"v":1,"type":"heartbeat","payload":{"seq":1}}
+{"v":1,"type":"kv_events","payload":{"worker_id":"w-1","events":[{"event_id":1,"data":{"stored":{"parent_hash":null,"blocks":[]}}}]}}

@@ -1,0 +1,14 @@
+stateDiagram-v2
+  [*] --> Starting
+  Starting --> Registering: engine health probe OK
+  Starting --> Failed: engine failed to start
+  Registering --> Ready: RegisterAck
+  Registering --> Failed: RegisterReject
+  Ready --> Draining: SIGTERM
+  Ready --> Unavailable: lease expiry or connection lost
+  Unavailable --> Ready: heartbeat resumes / re-register
+  Unavailable --> Stopped: 2x lease expiry: removed from registry
+  Ready --> Failed: 3 failed health probes
+  Draining --> Stopped: in-flight == 0 or grace elapsed; Deregister
+  Failed --> Stopped: Deregister + exit 1
+  Stopped --> [*]

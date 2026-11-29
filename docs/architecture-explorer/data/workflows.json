@@ -1,0 +1,112 @@
+{
+  "version": "1.0.0",
+  "workflows": [
+    {"id": "WF-01", "name": "Normal (non-streaming) inference request", "requirements": ["FR-001", "FR-002", "FR-005", "FR-008", "FR-011"], "steps": [
+      {"from": "X-CLIENT", "to": "C-01", "interface": "IF-001", "data": "DM-01", "state": "-", "mode": "sync", "t_ms": 0, "failure": "Malformed -> 400"},
+      {"from": "C-01", "to": "C-02", "interface": "IF-003", "data": "DM-01", "state": "-", "mode": "sync", "t_ms": 0.05, "failure": "Invalid -> 400"},
+      {"from": "C-01", "to": "C-03", "interface": "IF-004", "data": "ValidRequest -> DM-02", "state": "-", "mode": "sync", "t_ms": 0.2, "failure": "Too long -> 400"},
+      {"from": "C-01", "to": "C-04", "interface": "IF-005", "data": "DM-02", "state": "Created -> Queued", "mode": "async", "t_ms": 0.25, "failure": "Overloaded -> 429"},
+      {"from": "C-04", "to": "C-05", "interface": "IF-006", "data": "RouteQuery -> DM-09", "state": "Queued", "mode": "sync", "t_ms": 0.3, "failure": "NoWorkers -> 503"},
+      {"from": "C-05", "to": "C-06", "interface": "IF-007", "data": "snapshot", "state": "-", "mode": "sync", "t_ms": 0.3, "failure": "-"},
+      {"from": "C-04", "to": "C-10", "interface": "IF-009", "data": "DM-10", "state": "Queued -> Dispatched", "mode": "async", "t_ms": 0.4, "failure": "CannotConnect -> retry"},
+      {"from": "C-10", "to": "C-11", "interface": "IF-010", "data": "Frame generate", "state": "-", "mode": "async", "t_ms": 0.6, "failure": "Disconnected -> retry"},
+      {"from": "C-11", "to": "C-12", "interface": "IF-011", "data": "DM-12", "state": "worker: queued", "mode": "async", "t_ms": 0.7, "failure": "Overloaded -> Error frame"},
+      {"from": "C-12", "to": "C-13", "interface": "IF-012", "data": "EngineRequest", "state": "worker: running", "mode": "async", "t_ms": 1.0, "failure": "engine_error"},
+      {"from": "C-13", "to": "C-14", "interface": "IF-012", "data": "EngineRequest (mock impl)", "state": "prefill then decode steps", "mode": "async", "t_ms": 1.0, "failure": "oom"},
+      {"from": "C-11", "to": "C-10", "interface": "IF-010", "data": "Frame token*, done", "state": "Dispatched -> Streaming -> Completed", "mode": "async", "t_ms": 40, "failure": "StreamIncomplete"},
+      {"from": "C-04", "to": "C-01", "interface": "IF-005", "data": "ClientEvent::Finished", "state": "Completed", "mode": "async", "t_ms": 400, "failure": "-"},
+      {"from": "C-01", "to": "X-CLIENT", "interface": "IF-001", "data": "JSON completion", "state": "-", "mode": "sync", "t_ms": 400, "failure": "-"}
+    ]},
+    {"id": "WF-02", "name": "Streaming inference request", "requirements": ["FR-004", "FR-027"], "steps": [
+      {"from": "X-CLIENT", "to": "C-01", "interface": "IF-001", "data": "DM-01 stream=true", "state": "-", "mode": "sync", "t_ms": 0, "failure": "-"},
+      {"from": "C-01", "to": "C-04", "interface": "IF-005", "data": "DM-02", "state": "Created -> Queued", "mode": "async", "t_ms": 0.3, "failure": "429/503 as HTTP status (headers not sent yet)"},
+      {"from": "C-04", "to": "C-10", "interface": "IF-009", "data": "DM-10", "state": "Dispatched", "mode": "async", "t_ms": 0.4, "failure": "-"},
+      {"from": "C-10", "to": "C-11", "interface": "IF-010", "data": "generate", "state": "-", "mode": "async", "t_ms": 0.6, "failure": "-"},
+      {"from": "C-11", "to": "C-10", "interface": "IF-010", "data": "token index 0", "state": "Streaming", "mode": "async", "t_ms": 40, "failure": "-"},
+      {"from": "C-04", "to": "C-01", "interface": "IF-005", "data": "ClientEvent::Token", "state": "Streaming", "mode": "async", "t_ms": 40.1, "failure": "-"},
+      {"from": "C-01", "to": "X-CLIENT", "interface": "IF-001", "data": "SSE data: {...}", "state": "TTFT observed", "mode": "async", "t_ms": 40.2, "failure": "client gone -> WF-03"},
+      {"from": "C-11", "to": "C-10", "interface": "IF-010", "data": "token 1..n-1, done", "state": "Completed", "mode": "async", "t_ms": 400, "failure": "-"},
+      {"from": "C-01", "to": "X-CLIENT", "interface": "IF-001", "data": "final event + [DONE]", "state": "-", "mode": "async", "t_ms": 400, "failure": "-"}
+    ]},
+    {"id": "WF-03", "name": "Request cancellation (client disconnect)", "requirements": ["FR-010", "FR-029", "FR-037"], "steps": [
+      {"from": "X-CLIENT", "to": "C-01", "interface": "IF-001", "data": "TCP close", "state": "-", "mode": "async", "t_ms": 0, "failure": "-"},
+      {"from": "C-01", "to": "C-04", "interface": "IF-005", "data": "CancellationToken::cancel()", "state": "Streaming -> Cancelled", "mode": "async", "t_ms": 0.1, "failure": "-"},
+      {"from": "C-04", "to": "C-10", "interface": "IF-009", "data": "cancel attempt token", "state": "-", "mode": "async", "t_ms": 0.1, "failure": "-"},
+      {"from": "C-10", "to": "C-11", "interface": "IF-010", "data": "Frame cancel, then close", "state": "-", "mode": "async", "t_ms": 0.3, "failure": "If write fails, close alone is the signal"},
+      {"from": "C-11", "to": "C-12", "interface": "IF-011", "data": "item token cancelled", "state": "queued item dropped OR running", "mode": "async", "t_ms": 0.4, "failure": "-"},
+      {"from": "C-12", "to": "C-13", "interface": "IF-012", "data": "cancel token", "state": "engine abort; blocks freed", "mode": "async", "t_ms": 10, "failure": "-"},
+      {"from": "C-04", "to": "C-18", "interface": "IF-028", "data": "cancelled_total++ , timing record", "state": "Cancelled (terminal)", "mode": "sync", "t_ms": 0.2, "failure": "-"}
+    ]},
+    {"id": "WF-04", "name": "Worker failure during a request", "requirements": ["FR-012", "FR-018", "FR-023"], "steps": [
+      {"from": "C-11", "to": "C-10", "interface": "IF-010", "data": "socket reset (worker crashed)", "state": "Streaming", "mode": "async", "t_ms": 0, "failure": "-"},
+      {"from": "C-10", "to": "C-04", "interface": "IF-009", "data": "TransportError::StreamIncomplete", "state": "Streaming -> Retrying (if migration) | Failed", "mode": "async", "t_ms": 0.1, "failure": "-"},
+      {"from": "C-09", "to": "C-06", "interface": "IF-017", "data": "ConnectionLost(worker)", "state": "worker Ready -> Unavailable", "mode": "sync", "t_ms": 0.2, "failure": "-"},
+      {"from": "C-04", "to": "C-05", "interface": "IF-006", "data": "RouteQuery{exclude:[failed]}", "state": "Retrying", "mode": "sync", "t_ms": 0.3, "failure": "NoWorkers -> Failed"},
+      {"from": "C-04", "to": "C-10", "interface": "IF-009", "data": "DM-10 attempt=2, prompt+generated tokens", "state": "Retrying -> Dispatched", "mode": "async", "t_ms": 0.4, "failure": "-"},
+      {"from": "C-10", "to": "C-11", "interface": "IF-010", "data": "generate on worker B", "state": "Dispatched -> Streaming -> Completed", "mode": "async", "t_ms": 1, "failure": "-"},
+      {"from": "C-06", "to": "C-04", "interface": "IF-032", "data": "WorkerEvent::Removed", "state": "-", "mode": "event", "t_ms": 6000, "failure": "-"},
+      {"from": "C-06", "to": "C-07", "interface": "IF-021", "data": "remove_worker", "state": "index entries dropped", "mode": "event", "t_ms": 6000, "failure": "-"}
+    ]},
+    {"id": "WF-05", "name": "Request timeout", "requirements": ["FR-009"], "steps": [
+      {"from": "C-04", "to": "C-04", "interface": "IF-005", "data": "deadline sleep fires in select!", "state": "Dispatched|Streaming -> TimedOut", "mode": "async", "t_ms": 0, "failure": "-"},
+      {"from": "C-04", "to": "C-10", "interface": "IF-009", "data": "cancel attempt", "state": "-", "mode": "async", "t_ms": 0.1, "failure": "-"},
+      {"from": "C-10", "to": "C-11", "interface": "IF-010", "data": "Frame cancel", "state": "worker aborts", "mode": "async", "t_ms": 0.3, "failure": "-"},
+      {"from": "C-04", "to": "C-01", "interface": "IF-005", "data": "ClientEvent::Failed(deadline_exceeded)", "state": "TimedOut", "mode": "async", "t_ms": 0.2, "failure": "-"},
+      {"from": "C-01", "to": "X-CLIENT", "interface": "IF-001", "data": "504 or SSE error event", "state": "-", "mode": "sync", "t_ms": 0.3, "failure": "-"}
+    ]},
+    {"id": "WF-06", "name": "Worker registration", "requirements": ["FR-019", "FR-021", "FR-020"], "steps": [
+      {"from": "C-15", "to": "C-21", "interface": "IF-031", "data": "config", "state": "Starting", "mode": "sync", "t_ms": 0, "failure": "invalid -> exit 2"},
+      {"from": "C-15", "to": "C-13", "interface": "IF-035", "data": "health_probe", "state": "Starting", "mode": "async", "t_ms": 100, "failure": "3 failures -> Failed"},
+      {"from": "C-15", "to": "C-09", "interface": "IF-016", "data": "Frame register (DM-05)", "state": "Registering", "mode": "control", "t_ms": 150, "failure": "frontend down -> backoff"},
+      {"from": "C-09", "to": "C-06", "interface": "IF-017", "data": "RegistryEvent::Register", "state": "frontend: Ready", "mode": "sync", "t_ms": 151, "failure": "Duplicate -> reject"},
+      {"from": "C-09", "to": "C-15", "interface": "IF-016", "data": "Frame register_ack{lease_ttl_ms, heartbeat_ms}", "state": "worker: Ready", "mode": "control", "t_ms": 152, "failure": "-"},
+      {"from": "C-15", "to": "C-12", "interface": "IF-034", "data": "load()", "state": "-", "mode": "sync", "t_ms": 1150, "failure": "-"},
+      {"from": "C-15", "to": "C-09", "interface": "IF-016", "data": "Frame heartbeat (DM-08) every 1 s", "state": "lease renewed", "mode": "control", "t_ms": 1151, "failure": "missed -> RULE-012"}
+    ]},
+    {"id": "WF-07", "name": "Worker graceful shutdown", "requirements": ["FR-022"], "steps": [
+      {"from": "C-15", "to": "C-09", "interface": "IF-016", "data": "Frame draining", "state": "Ready -> Draining", "mode": "control", "t_ms": 0, "failure": "-"},
+      {"from": "C-09", "to": "C-06", "interface": "IF-017", "data": "RegistryEvent::Draining", "state": "not routable", "mode": "sync", "t_ms": 0.1, "failure": "-"},
+      {"from": "C-15", "to": "C-12", "interface": "IF-034", "data": "drain()", "state": "admission closed", "mode": "sync", "t_ms": 0.2, "failure": "-"},
+      {"from": "C-12", "to": "C-13", "interface": "IF-012", "data": "in-flight finish normally", "state": "-", "mode": "async", "t_ms": 2000, "failure": "grace elapsed -> cancel with worker_unavailable (retryable)"},
+      {"from": "C-15", "to": "C-09", "interface": "IF-016", "data": "Frame deregister", "state": "Draining -> Stopped", "mode": "control", "t_ms": 2001, "failure": "-"},
+      {"from": "C-09", "to": "C-06", "interface": "IF-017", "data": "RegistryEvent::Deregister", "state": "removed", "mode": "sync", "t_ms": 2002, "failure": "-"}
+    ]},
+    {"id": "WF-08", "name": "KV-aware routing", "requirements": ["FR-016", "FR-030", "FR-031", "FR-032"], "steps": [
+      {"from": "C-14", "to": "C-13", "interface": "IF-012", "data": "blocks committed during an earlier request", "state": "Active -> Cached", "mode": "async", "t_ms": 0, "failure": "-"},
+      {"from": "C-13", "to": "C-15", "interface": "IF-018", "data": "KvEvent Stored", "state": "-", "mode": "event", "t_ms": 0.1, "failure": "channel full -> gap"},
+      {"from": "C-15", "to": "C-09", "interface": "IF-019", "data": "Frame kv_events (batched)", "state": "-", "mode": "event", "t_ms": 10, "failure": "-"},
+      {"from": "C-09", "to": "C-07", "interface": "IF-020", "data": "RouterEvent", "state": "index updated", "mode": "event", "t_ms": 10.1, "failure": "-"},
+      {"from": "C-01", "to": "C-03", "interface": "IF-004", "data": "new prompt -> block_hashes", "state": "-", "mode": "sync", "t_ms": 500, "failure": "-"},
+      {"from": "C-04", "to": "C-05", "interface": "IF-006", "data": "RouteQuery{block_hashes}", "state": "Queued", "mode": "sync", "t_ms": 500.2, "failure": "-"},
+      {"from": "C-05", "to": "C-07", "interface": "IF-008", "data": "find_matches -> DM-15", "state": "-", "mode": "async", "t_ms": 500.25, "failure": "timeout -> overlap 0"},
+      {"from": "C-05", "to": "C-06", "interface": "IF-007", "data": "loads", "state": "cost computed per worker", "mode": "sync", "t_ms": 500.3, "failure": "-"},
+      {"from": "C-04", "to": "C-10", "interface": "IF-009", "data": "dispatch to cache-hot worker", "state": "Dispatched", "mode": "async", "t_ms": 500.4, "failure": "-"}
+    ]},
+    {"id": "WF-09", "name": "Disaggregated prefill/decode request", "requirements": ["FR-040", "FR-041", "FR-042", "FR-043"], "steps": [
+      {"from": "C-04", "to": "C-08", "interface": "IF-023", "data": "DM-02", "state": "Queued -> Prefilling", "mode": "async", "t_ms": 0, "failure": "-"},
+      {"from": "C-08", "to": "C-05", "interface": "IF-024", "data": "RouteQuery{role: prefill}", "state": "-", "mode": "sync", "t_ms": 0.1, "failure": "NoWorkers -> Local"},
+      {"from": "C-08", "to": "C-10", "interface": "IF-025", "data": "GenerateRequest{phase: prefill, max_tokens: 1}", "state": "-", "mode": "async", "t_ms": 0.2, "failure": "-"},
+      {"from": "C-10", "to": "C-11", "interface": "IF-010", "data": "to prefill worker; Done carries KvHandle", "state": "prefill worker: blocks Staged", "mode": "async", "t_ms": 120, "failure": "error -> Local"},
+      {"from": "C-04", "to": "C-05", "interface": "IF-006", "data": "RouteQuery{role: decode}", "state": "Prefilling -> Dispatched", "mode": "sync", "t_ms": 120.2, "failure": "-"},
+      {"from": "C-04", "to": "C-10", "interface": "IF-009", "data": "GenerateRequest{phase: decode, kv_handle}", "state": "-", "mode": "async", "t_ms": 120.3, "failure": "-"},
+      {"from": "C-14", "to": "C-16", "interface": "IF-027", "data": "pull(handle)", "state": "decode worker", "mode": "async", "t_ms": 121, "failure": "fail -> local prefill (FR-043)"},
+      {"from": "C-16", "to": "C-16", "interface": "IF-026", "data": "Pull -> BlockData* -> PullDone -> Release", "state": "Pending -> Pulling -> Released", "mode": "data", "t_ms": 135, "failure": "disconnect -> Failed; TTL frees"},
+      {"from": "C-11", "to": "C-10", "interface": "IF-010", "data": "tokens (first token from handle), done", "state": "Streaming -> Completed", "mode": "async", "t_ms": 140, "failure": "-"}
+    ]}
+  ],
+  "failure_modes": [
+    {"id": "FM-01", "component": "C-01/CT-01", "failure": "Frontend process crash", "detection": "Workers: control connection reset. Clients: connection reset.", "impact": "All in-flight requests fail; no new requests.", "recovery": "Restart frontend (systemd/compose). Workers reconnect and re-register (NFR-011). Requests are NOT recovered in v1.", "v1": "partial", "interfaces": ["IF-016", "IF-001"], "requirements": ["NFR-011"]},
+    {"id": "FM-02", "component": "CT-02", "failure": "Worker crash (kill -9)", "detection": "Request-plane socket reset (<100 ms); control connection reset.", "impact": "Its in-flight requests interrupted.", "recovery": "Retry before first token; migrate after first token if migration_limit > 0; else Failed(worker_failed).", "v1": "yes", "interfaces": ["IF-010", "IF-016", "IF-032"], "requirements": ["FR-012", "FR-023"]},
+    {"id": "FM-03", "component": "CT-02", "failure": "Worker frozen (SIGSTOP, GC pause, deadlock)", "detection": "Lease expiry (lease_ttl_ms); request deadlines.", "impact": "Requests on it stall until deadline.", "recovery": "Unavailable after TTL; stalled requests time out (v1 has no per-token inactivity timeout - see LIM-T05).", "v1": "partial", "interfaces": ["IF-016"], "requirements": ["FR-020", "FR-009"]},
+    {"id": "FM-04", "component": "C-17", "failure": "Inference backend (vLLM) crash", "detection": "Sidecar HTTP stream drops; health probe fails.", "impact": "Engine-level errors for in-flight requests.", "recovery": "Error frames engine_dead (retryable); worker Failed -> Deregister; supervisor restarts.", "v1": "yes", "interfaces": ["IF-013", "IF-035"], "requirements": ["FR-028"]},
+    {"id": "FM-05", "component": "X-GPU", "failure": "GPU out of memory", "detection": "vLLM raises / mock: no free blocks.", "impact": "One request fails, or preemption increases latency.", "recovery": "Error{oom, retryable:false}. Worker stays Ready. Admission (FR-036) checks free blocks to make this rare.", "v1": "yes", "interfaces": ["IF-012"], "requirements": ["FR-028", "FR-036"]},
+    {"id": "FM-06", "component": "C-16", "failure": "KV transfer failure", "detection": "Pull error/timeout.", "impact": "Higher TTFT.", "recovery": "Decode does local prefill (FR-043). Prefill frees blocks via TTL.", "v1": "yes", "interfaces": ["IF-026", "IF-027"], "requirements": ["FR-043"]},
+    {"id": "FM-07", "component": "C-04", "failure": "Request timeout", "detection": "Deadline timer.", "impact": "Request ends TimedOut.", "recovery": "Cancel downstream (RULE-006).", "v1": "yes", "interfaces": ["IF-005", "IF-010"], "requirements": ["FR-009"]},
+    {"id": "FM-08", "component": "C-01", "failure": "Client disconnection", "detection": "Body drop in axum.", "impact": "Wasted compute if not propagated.", "recovery": "Cancellation propagates (WF-03).", "v1": "yes", "interfaces": ["IF-001", "IF-010"], "requirements": ["FR-010"]},
+    {"id": "FM-09", "component": "C-12", "failure": "Queue overflow", "detection": "queue_depth == max_queue.", "impact": "Rejections.", "recovery": "overloaded -> retry once elsewhere -> 429.", "v1": "yes", "interfaces": ["IF-011", "IF-010"], "requirements": ["FR-035", "FR-017"]},
+    {"id": "FM-10", "component": "C-15/C-09", "failure": "Worker registration failure", "detection": "RegisterReject or no ack in 2 s.", "impact": "Worker not used.", "recovery": "Reject: exit 1 with reason. No ack: retry with backoff.", "v1": "yes", "interfaces": ["IF-016"], "requirements": ["FR-019"]},
+    {"id": "FM-11", "component": "C-04", "failure": "Partial request completion (failure after some tokens, no migration)", "detection": "StreamIncomplete after tokens delivered.", "impact": "Client has partial text.", "recovery": "SSE error event with worker_failed; usage reports delivered tokens. With migration_limit > 0: migration.", "v1": "yes", "interfaces": ["IF-001", "IF-010"], "requirements": ["FR-012", "RULE-015"]},
+    {"id": "FM-12", "component": "C-07", "failure": "KV event loss or reordering", "detection": "event_id gap.", "impact": "Stale routing hints (performance only).", "recovery": "Mark stale; ignore worker's overlap until Cleared+resync.", "v1": "yes", "interfaces": ["IF-019", "IF-020"], "requirements": ["FR-032", "RULE-009"]},
+    {"id": "FM-13", "component": "network", "failure": "Network partition between frontend and a worker", "detection": "Connect/heartbeat timeouts.", "impact": "Same as FM-03 from the frontend's view. The worker keeps running orphaned streams until it notices socket errors.", "recovery": "Worker cancels requests whose request-plane socket errors; deadlines bound the rest. (v1 runs on one host so this is mainly a simulated test.)", "v1": "partial", "interfaces": ["IF-010", "IF-016"], "requirements": ["FR-023"]}
+  ]
+}

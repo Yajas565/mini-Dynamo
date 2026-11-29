@@ -1,0 +1,8 @@
+{"v":1,"type":"generate","payload":{"request_id":"0193a1b2-7c00-7000-8000-000000000001","attempt":1,"phase":"aggregated","token_ids":[72,101,108,108,111],"max_tokens":16,"sampling":{"temperature":0,"seed":7},"deadline_unix_ms":1764400000000}}
+{"v":1,"type":"generate","payload":{"request_id":"r-prefill","attempt":1,"phase":"prefill","token_ids":[1,2,3,4],"max_tokens":1,"sampling":{},"deadline_unix_ms":1764400000000}}
+{"v":1,"type":"generate","payload":{"request_id":"r-decode","attempt":1,"phase":"decode","token_ids":[1,2,3,4],"max_tokens":15,"sampling":{},"deadline_unix_ms":1764400000000,"kv_handle":{"transfer_id":"t-1","source_worker_id":"w-p0","source_addr":"127.0.0.1:9500","block_hashes":[11,22],"num_tokens":4,"first_token_id":42,"expires_unix_ms":1764400030000}}}
+{"v":1,"type":"cancel","payload":{"request_id":"r-1"}}
+{"v":1,"type":"accepted","payload":{"request_id":"r-1","queue_position":0}}
+{"v":1,"type":"token","payload":{"request_id":"r-1","index":0,"token_ids":[318]}}
+{"v":1,"type":"done","payload":{"finish_reason":"length","usage":{"prompt_tokens":5,"completion_tokens":16,"cached_tokens":0},"worker_timing":{"queue_wait_ms":0,"engine_ttft_ms":12}}}
+{"v":1,"type":"error","payload":{"code":"overloaded","message":"queue full (64)","retryable":true}}

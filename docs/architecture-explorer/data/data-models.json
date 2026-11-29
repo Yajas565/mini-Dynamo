@@ -1,0 +1,228 @@
+{
+  "version": "1.0.0",
+  "entities": [
+    {"id": "DM-01", "name": "CompletionRequest", "purpose": "Public API body (OpenAI /v1/completions subset).", "owner": "C-01", "lifecycle": "Parsed per HTTP request; dropped after preprocessing.", "components": ["C-01", "C-02", "C-19"], "interfaces": ["IF-001", "IF-003", "IF-030"],
+     "fields": [
+      {"name": "model", "type": "string", "required": true, "validation": "== served model id"},
+      {"name": "prompt", "type": "string", "required": true, "validation": "non-empty; tokenized length <= max_prompt_tokens"},
+      {"name": "max_tokens", "type": "u32", "required": false, "validation": "1..=max_output_tokens, default 128"},
+      {"name": "temperature", "type": "f32", "required": false, "validation": "0..=2, default 1.0"},
+      {"name": "top_p", "type": "f32", "required": false, "validation": "(0,1]"},
+      {"name": "stop", "type": "string | [string]", "required": false, "validation": "<= 4 entries"},
+      {"name": "stream", "type": "bool", "required": false, "validation": "default false"},
+      {"name": "seed", "type": "u64", "required": false, "validation": ""},
+      {"name": "timeout_ms", "type": "u32", "required": false, "validation": "1..=600000 (Mini Dynamo extension)"},
+      {"name": "ignore_eos", "type": "bool", "required": false, "validation": "benchmark extension"}
+     ]},
+    {"id": "DM-02", "name": "PreprocessedRequest", "purpose": "Internal request after validation and tokenization; the unit the RequestManager owns.", "owner": "C-04", "lifecycle": "Created by Gateway; immutable; lives until terminal state.", "components": ["C-01", "C-03", "C-04", "C-05", "C-08"], "interfaces": ["IF-004", "IF-005", "IF-023"],
+     "fields": [
+      {"name": "request_id", "type": "RequestId (UUIDv7)", "required": true, "validation": "unique"},
+      {"name": "arrival", "type": "Instant + SystemTime", "required": true, "validation": ""},
+      {"name": "deadline", "type": "Instant", "required": true, "validation": "> arrival"},
+      {"name": "token_ids", "type": "Vec<u32>", "required": true, "validation": "non-empty"},
+      {"name": "block_hashes", "type": "Vec<u64>", "required": true, "validation": "len == token_ids.len() / kv_block_size"},
+      {"name": "sampling", "type": "SamplingParams {temperature, top_p, seed}", "required": true, "validation": ""},
+      {"name": "max_tokens", "type": "u32", "required": true, "validation": ""},
+      {"name": "stop", "type": "Vec<String>", "required": false, "validation": ""},
+      {"name": "stream", "type": "bool", "required": true, "validation": ""}
+     ]},
+    {"id": "DM-03", "name": "RequestRecord", "purpose": "Mutable lifecycle record. Single writer: RequestManager.", "owner": "C-04", "lifecycle": "Created at admission; removed after terminal state + timing record emitted.", "components": ["C-04"], "interfaces": ["IF-005", "IF-032"],
+     "fields": [
+      {"name": "request_id", "type": "RequestId", "required": true, "validation": ""},
+      {"name": "state", "type": "RequestState (DM-04)", "required": true, "validation": "transitions per state machine"},
+      {"name": "attempts", "type": "Vec<Attempt {n, worker_id, started, error}>", "required": true, "validation": "len <= 1 + migration_limit"},
+      {"name": "tokens_delivered", "type": "u32", "required": true, "validation": "monotonic"},
+      {"name": "generated_token_ids", "type": "Vec<u32>", "required": true, "validation": "used for migration replay"},
+      {"name": "cancel", "type": "CancellationToken", "required": true, "validation": ""},
+      {"name": "booking", "type": "Option<RoutingDecision>", "required": false, "validation": "released exactly once"}
+     ]},
+    {"id": "DM-04", "name": "RequestState", "purpose": "Request state enum (see state machine SM-REQ).", "owner": "C-04", "lifecycle": "Field of DM-03.", "components": ["C-04"], "interfaces": [],
+     "fields": [{"name": "variant", "type": "enum", "required": true, "validation": "Created | Queued | Prefilling | Dispatched | Streaming | Retrying | Completed | Failed | Cancelled | TimedOut"}]},
+    {"id": "DM-05", "name": "WorkerRegistration", "purpose": "What a worker announces about itself.", "owner": "C-15", "lifecycle": "Sent on every (re)connect.", "components": ["C-15", "C-09", "C-06"], "interfaces": ["IF-016", "IF-017"],
+     "fields": [
+      {"name": "worker_id", "type": "string", "required": true, "validation": "stable across restarts of the same process slot, e.g. host:port"},
+      {"name": "protocol_version", "type": "u16", "required": true, "validation": "== 1"},
+      {"name": "role", "type": "aggregated | prefill | decode", "required": true, "validation": ""},
+      {"name": "model", "type": "string", "required": true, "validation": ""},
+      {"name": "request_addr", "type": "SocketAddr", "required": true, "validation": ""},
+      {"name": "kv_transfer_addr", "type": "SocketAddr", "required": false, "validation": "required when role = prefill"},
+      {"name": "kv_block_size", "type": "u32", "required": true, "validation": "== frontend kv_block_size"},
+      {"name": "kv_capacity_blocks", "type": "u32", "required": true, "validation": "> 0"},
+      {"name": "engine", "type": "mock | vllm", "required": true, "validation": ""},
+      {"name": "gpu", "type": "Option<{index, name, memory_mib}>", "required": false, "validation": ""}
+     ]},
+    {"id": "DM-06", "name": "WorkerRecord", "purpose": "Registry's view of a worker.", "owner": "C-06", "lifecycle": "Created on Register; removed on Deregister or 2x lease expiry.", "components": ["C-06", "C-05", "C-01"], "interfaces": ["IF-007", "IF-017", "IF-002"],
+     "fields": [
+      {"name": "registration", "type": "WorkerRegistration (DM-05)", "required": true, "validation": ""},
+      {"name": "state", "type": "WorkerState (DM-07)", "required": true, "validation": ""},
+      {"name": "lease_expires", "type": "Instant", "required": true, "validation": ""},
+      {"name": "last_load", "type": "LoadReport (DM-08)", "required": true, "validation": ""},
+      {"name": "booked_since_heartbeat", "type": "{active: u32, prefill_tokens: u64}", "required": true, "validation": "reset on heartbeat"}
+     ]},
+    {"id": "DM-07", "name": "WorkerState", "purpose": "Worker state enum (see SM-WORKER).", "owner": "C-06", "lifecycle": "Field of DM-06 (the frontend's view). The WorkerAgent tracks its own lifecycle in a private field of the same type; the two views converge through IF-016 messages and may briefly disagree (e.g. frontend sees Unavailable while the worker is Ready but partitioned).", "components": ["C-06", "C-15"], "interfaces": [],
+     "fields": [{"name": "variant", "type": "enum", "required": true, "validation": "Starting | Registering | Ready | Draining | Unavailable | Failed | Stopped"}]},
+    {"id": "DM-08", "name": "LoadReport", "purpose": "Heartbeat payload.", "owner": "C-15", "lifecycle": "Snapshot every heartbeat_ms.", "components": ["C-15", "C-12", "C-06", "C-05"], "interfaces": ["IF-016", "IF-034", "IF-007"],
+     "fields": [
+      {"name": "seq", "type": "u64", "required": true, "validation": "monotonic"},
+      {"name": "queue_depth", "type": "u32", "required": true, "validation": ""},
+      {"name": "in_flight", "type": "u32", "required": true, "validation": ""},
+      {"name": "kv_blocks_used", "type": "u32", "required": true, "validation": "<= kv_capacity_blocks"},
+      {"name": "active_prefill_tokens", "type": "u64", "required": true, "validation": ""},
+      {"name": "active_decode_blocks", "type": "u64", "required": true, "validation": ""},
+      {"name": "completed_total", "type": "u64", "required": true, "validation": ""}
+     ]},
+    {"id": "DM-09", "name": "RoutingDecision", "purpose": "Result of routing plus the optimistic booking to release later.", "owner": "C-05", "lifecycle": "Created by Router; held in RequestRecord; released on terminal state (Drop guard).", "components": ["C-05", "C-04"], "interfaces": ["IF-006", "IF-024"],
+     "fields": [
+      {"name": "worker_id", "type": "string", "required": true, "validation": ""},
+      {"name": "addr", "type": "SocketAddr", "required": true, "validation": ""},
+      {"name": "policy", "type": "round_robin | least_loaded | kv_aware", "required": true, "validation": ""},
+      {"name": "overlap_blocks", "type": "u32", "required": false, "validation": "kv_aware only"},
+      {"name": "cost", "type": "f64", "required": false, "validation": "kv_aware/least_loaded"},
+      {"name": "decided_at", "type": "Instant", "required": true, "validation": ""}
+     ]},
+    {"id": "DM-10", "name": "GenerateRequest", "purpose": "Wire request on the request plane.", "owner": "C-20", "lifecycle": "One per attempt.", "components": ["C-10", "C-11", "C-04"], "interfaces": ["IF-009", "IF-010", "IF-025"],
+     "fields": [
+      {"name": "request_id", "type": "string", "required": true, "validation": ""},
+      {"name": "attempt", "type": "u32", "required": true, "validation": ">= 1"},
+      {"name": "phase", "type": "aggregated | prefill | decode", "required": true, "validation": "must match worker role"},
+      {"name": "token_ids", "type": "[u32]", "required": true, "validation": "prompt + continuation tokens on migration"},
+      {"name": "max_tokens", "type": "u32", "required": true, "validation": "reduced by tokens already generated"},
+      {"name": "sampling", "type": "object", "required": true, "validation": ""},
+      {"name": "stop", "type": "[string]", "required": false, "validation": ""},
+      {"name": "deadline_unix_ms", "type": "u64", "required": true, "validation": "absolute wall clock (hosts must be NTP-synced; v1 is single host)"},
+      {"name": "kv_handle", "type": "KvHandle (DM-16)", "required": false, "validation": "decode phase only"}
+     ]},
+    {"id": "DM-11", "name": "ResponseFrame / TokenChunk", "purpose": "Wire responses on the request plane.", "owner": "C-20", "lifecycle": "Streamed.", "components": ["C-11", "C-10", "C-04", "C-01"], "interfaces": ["IF-010", "IF-009", "IF-005", "IF-012"],
+     "fields": [
+      {"name": "type", "type": "accepted | token | done | error", "required": true, "validation": ""},
+      {"name": "index", "type": "u32", "required": false, "validation": "token: strictly increasing from 0"},
+      {"name": "token_ids", "type": "[u32]", "required": false, "validation": "token: non-empty"},
+      {"name": "finish_reason", "type": "stop | length", "required": false, "validation": "done"},
+      {"name": "usage", "type": "{prompt_tokens, completion_tokens, cached_tokens}", "required": false, "validation": "done"},
+      {"name": "worker_timing", "type": "{queue_wait_ms, engine_ttft_ms}", "required": false, "validation": "done (feeds DM-17)"},
+      {"name": "kv_handle", "type": "KvHandle", "required": false, "validation": "done on prefill phase"},
+      {"name": "error", "type": "ErrorInfo (DM-19)", "required": false, "validation": "error"}
+     ]},
+    {"id": "DM-12", "name": "WorkItem (QueueEntry)", "purpose": "Worker-side queued request.", "owner": "C-12", "lifecycle": "Enqueued -> dispatched or dropped (cancel/deadline).", "components": ["C-12", "C-11"], "interfaces": ["IF-011"],
+     "fields": [
+      {"name": "request", "type": "GenerateRequest", "required": true, "validation": ""},
+      {"name": "enqueued_at", "type": "Instant", "required": true, "validation": ""},
+      {"name": "cancel", "type": "CancellationToken", "required": true, "validation": ""},
+      {"name": "reply", "type": "mpsc::Sender<EngineOutput>", "required": true, "validation": ""}
+     ]},
+    {"id": "DM-13", "name": "KvEvent", "purpose": "Change to an engine's resident KV blocks.", "owner": "C-13", "lifecycle": "Emitted, forwarded, applied, discarded.", "components": ["C-13", "C-14", "C-15", "C-09", "C-07", "C-17"], "interfaces": ["IF-018", "IF-019", "IF-020", "IF-022"],
+     "fields": [
+      {"name": "event_id", "type": "u64", "required": true, "validation": "strictly increasing per worker"},
+      {"name": "data", "type": "Stored{parent_hash, blocks} | Removed{blocks} | Cleared", "required": true, "validation": ""}
+     ]},
+    {"id": "DM-14", "name": "KvBlockMeta", "purpose": "MockEngine's per-block bookkeeping (logical metadata, not GPU memory).", "owner": "C-14", "lifecycle": "Free -> Active(refcount>0) -> Cached(refcount=0, LRU) -> Free(evicted).", "components": ["C-14", "C-16"], "interfaces": ["IF-027"],
+     "fields": [
+      {"name": "block_id", "type": "u32", "required": true, "validation": "< capacity"},
+      {"name": "block_hash", "type": "Option<u64>", "required": false, "validation": "set when block full"},
+      {"name": "ref_count", "type": "u32", "required": true, "validation": ""},
+      {"name": "last_used", "type": "u64 (step counter)", "required": true, "validation": ""},
+      {"name": "staged_for", "type": "Option<TransferId>", "required": false, "validation": "prefill role"}
+     ]},
+    {"id": "DM-15", "name": "OverlapScores", "purpose": "Prefix-match result per worker.", "owner": "C-07", "lifecycle": "Per routing query.", "components": ["C-07", "C-05"], "interfaces": ["IF-008"],
+     "fields": [{"name": "scores", "type": "HashMap<WorkerId, u32>", "required": true, "validation": "value <= query length"}]},
+    {"id": "DM-16", "name": "KvHandle (KvTransfer)", "purpose": "Reference to KV blocks staged on a prefill worker.", "owner": "C-16", "lifecycle": "Issued at prefill Done; Pending -> Pulling -> Released | Expired | Failed.", "components": ["C-16", "C-08", "C-14", "C-10"], "interfaces": ["IF-023", "IF-025", "IF-026", "IF-027"],
+     "fields": [
+      {"name": "transfer_id", "type": "UUID", "required": true, "validation": ""},
+      {"name": "source_worker_id", "type": "string", "required": true, "validation": ""},
+      {"name": "source_addr", "type": "SocketAddr", "required": true, "validation": ""},
+      {"name": "block_hashes", "type": "[u64]", "required": true, "validation": ""},
+      {"name": "num_tokens", "type": "u32", "required": true, "validation": ""},
+      {"name": "first_token_id", "type": "u32", "required": true, "validation": "the token prefill produced"},
+      {"name": "expires_unix_ms", "type": "u64", "required": true, "validation": ""}
+     ]},
+    {"id": "DM-17", "name": "MetricsRecord (RequestTiming)", "purpose": "One line per finished request for analysis.", "owner": "C-04", "lifecycle": "Emitted at terminal state to log/metrics.", "components": ["C-04", "C-18"], "interfaces": ["IF-028"],
+     "fields": [
+      {"name": "request_id", "type": "string", "required": true, "validation": ""},
+      {"name": "outcome", "type": "RequestState terminal", "required": true, "validation": ""},
+      {"name": "arrival_ms, dispatched_ms, first_token_ms, last_token_ms", "type": "u64 relative to arrival", "required": true, "validation": ""},
+      {"name": "queue_wait_ms, engine_ttft_ms", "type": "u64", "required": false, "validation": ""},
+      {"name": "prompt_tokens, completion_tokens, cached_tokens", "type": "u32", "required": true, "validation": ""},
+      {"name": "worker_id, attempts, policy, overlap_blocks", "type": "mixed", "required": true, "validation": ""}
+     ]},
+    {"id": "DM-18", "name": "Frame", "purpose": "Envelope for all internal TCP planes.", "owner": "C-20", "lifecycle": "Per message.", "components": ["C-20", "C-10", "C-11", "C-09", "C-15", "C-16"], "interfaces": ["IF-010", "IF-016", "IF-019", "IF-026"],
+     "fields": [
+      {"name": "length", "type": "u32 big-endian prefix", "required": true, "validation": "<= 16 MiB"},
+      {"name": "v", "type": "u16", "required": true, "validation": "== 1"},
+      {"name": "type", "type": "string", "required": true, "validation": "known message type"},
+      {"name": "payload", "type": "object", "required": true, "validation": "per type"}
+     ]},
+    {"id": "DM-19", "name": "ErrorInfo", "purpose": "Error vocabulary shared by all layers.", "owner": "C-20", "lifecycle": "Per error.", "components": ["C-01", "C-04", "C-10", "C-11", "C-13"], "interfaces": ["IF-001", "IF-010"],
+     "fields": [
+      {"name": "code", "type": "invalid_request | overloaded | no_workers | worker_unavailable | wrong_role | deadline_exceeded | cancelled | engine_error | oom | engine_dead | worker_failed | kv_handle_expired | protocol | internal", "required": true, "validation": ""},
+      {"name": "message", "type": "string", "required": true, "validation": "no secrets"},
+      {"name": "retryable", "type": "bool", "required": true, "validation": ""}
+     ]},
+    {"id": "DM-20", "name": "BenchResult", "purpose": "Benchmark output.", "owner": "C-19", "lifecycle": "Written at run end.", "components": ["C-19"], "interfaces": ["IF-030"],
+     "fields": [
+      {"name": "meta", "type": "{git_commit, started, config, workload, seed, hardware}", "required": true, "validation": ""},
+      {"name": "summary", "type": "{ttft, itl, e2e: {p50,p90,p99,mean}, output_tok_s, req_s, error_rate, goodput}", "required": true, "validation": ""},
+      {"name": "requests", "type": "[per-request rows]", "required": true, "validation": "also CSV"},
+      {"name": "gpu_samples", "type": "[{t, gpu, util, mem_used}]", "required": false, "validation": ""}
+     ]}
+  ],
+  "state_machines": [
+    {"id": "SM-REQ", "entity": "DM-04", "name": "Request state machine", "states": ["Created", "Queued", "Prefilling", "Dispatched", "Streaming", "Retrying", "Completed", "Failed", "Cancelled", "TimedOut"],
+     "terminal": ["Completed", "Failed", "Cancelled", "TimedOut"],
+     "transitions": [
+      {"from": "Created", "to": "Queued", "on": "admitted (RULE-001)"},
+      {"from": "Created", "to": "Failed", "on": "admission rejected (no record kept; logged)"},
+      {"from": "Queued", "to": "Prefilling", "on": "disagg path chosen (FR-041)"},
+      {"from": "Queued", "to": "Dispatched", "on": "routed + request sent"},
+      {"from": "Prefilling", "to": "Dispatched", "on": "KvHandle received or local fallback; decode sent"},
+      {"from": "Dispatched", "to": "Streaming", "on": "first token"},
+      {"from": "Dispatched", "to": "Retrying", "on": "retryable error before first token"},
+      {"from": "Streaming", "to": "Retrying", "on": "worker failure and migration_limit > 0"},
+      {"from": "Retrying", "to": "Dispatched", "on": "re-routed"},
+      {"from": "Streaming", "to": "Completed", "on": "Done"},
+      {"from": "Dispatched", "to": "Completed", "on": "Done with zero tokens (max_tokens hit by stop at once)"},
+      {"from": "*non-terminal", "to": "Cancelled", "on": "client disconnect"},
+      {"from": "*non-terminal", "to": "TimedOut", "on": "deadline"},
+      {"from": "*non-terminal", "to": "Failed", "on": "non-retryable error or retries exhausted"}
+     ],
+     "invalid": ["Any transition out of a terminal state", "Streaming -> Dispatched (must pass through Retrying)", "Queued -> Streaming", "Completed twice"]},
+    {"id": "SM-WORKER", "entity": "DM-07", "name": "Worker state machine", "states": ["Starting", "Registering", "Ready", "Draining", "Unavailable", "Failed", "Stopped"],
+     "terminal": ["Stopped"],
+     "transitions": [
+      {"from": "Starting", "to": "Registering", "on": "engine health probe OK"},
+      {"from": "Starting", "to": "Failed", "on": "engine failed to start"},
+      {"from": "Registering", "to": "Ready", "on": "RegisterAck"},
+      {"from": "Registering", "to": "Failed", "on": "RegisterReject"},
+      {"from": "Ready", "to": "Draining", "on": "SIGTERM"},
+      {"from": "Ready", "to": "Unavailable", "on": "lease expiry or connection lost (frontend view)"},
+      {"from": "Unavailable", "to": "Ready", "on": "heartbeat resumes / re-register"},
+      {"from": "Unavailable", "to": "Stopped", "on": "2x lease expiry: removed from registry (frontend view)"},
+      {"from": "Ready", "to": "Failed", "on": "3 failed health probes"},
+      {"from": "Draining", "to": "Stopped", "on": "in-flight == 0 or grace elapsed; Deregister"},
+      {"from": "Failed", "to": "Stopped", "on": "Deregister + exit 1"}
+     ],
+     "routing_effect": {"Ready": "routable", "Draining": "not routable; finishes in-flight", "Unavailable": "not routable; in-flight attempts will fail and be retried", "Starting": "unknown to frontend", "Registering": "not routable", "Failed": "not routable", "Stopped": "removed"},
+     "invalid": ["Draining -> Ready", "Stopped -> anything"]},
+    {"id": "SM-KV", "entity": "DM-14", "name": "KV block state (MockEngine)", "states": ["Free", "Active", "Cached", "Staged"],
+     "terminal": [],
+     "transitions": [
+      {"from": "Free", "to": "Active", "on": "allocated to a running request"},
+      {"from": "Cached", "to": "Active", "on": "prefix hit (ref_count++)"},
+      {"from": "Active", "to": "Cached", "on": "ref_count -> 0 and block full (emits nothing; still resident)"},
+      {"from": "Active", "to": "Free", "on": "ref_count -> 0 and block partial"},
+      {"from": "Cached", "to": "Free", "on": "LRU eviction (emits Removed)"},
+      {"from": "Active", "to": "Staged", "on": "prefill finished in prefill role (held for transfer)"},
+      {"from": "Staged", "to": "Cached", "on": "Release or TTL"}
+     ],
+     "notes": "Stored is emitted when a block becomes full (hash known). This is logical metadata; with vLLM the real blocks live in GPU memory managed by vLLM and Mini Dynamo only sees events."},
+    {"id": "SM-XFER", "entity": "DM-16", "name": "KV transfer state", "states": ["Pending", "Pulling", "Released", "Expired", "Failed"],
+     "terminal": ["Released", "Expired"],
+     "transitions": [
+      {"from": "Pending", "to": "Pulling", "on": "Pull received"},
+      {"from": "Pulling", "to": "Released", "on": "Release received"},
+      {"from": "Pending", "to": "Expired", "on": "TTL"},
+      {"from": "Pulling", "to": "Failed", "on": "connection lost"},
+      {"from": "Failed", "to": "Expired", "on": "TTL (blocks freed)"}
+     ],
+     "invalid": ["Released -> Pulling"]}
+  ]
+}

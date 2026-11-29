@@ -1,0 +1,6 @@
+{"v":2,"type":"token","payload":{"request_id":"r-1","index":0,"token_ids":[1]}}
+{"v":1,"type":"teleport","payload":{}}
+{"v":1,"type":"generate","payload":{"request_id":"r","attempt":1,"phase":"prefill","token_ids":[1],"max_tokens":8,"sampling":{},"deadline_unix_ms":1}}
+{"v":1,"type":"token","payload":{"request_id":"r-1","index":0,"token_ids":[]}}
+{"v":1,"type":"error","payload":{"code":"oops","message":"x","retryable":false}}
+{"v":1,"type":"generate","payload":{"request_id":"r","attempt":0,"phase":"aggregated","token_ids":[1],"max_tokens":8,"sampling":{},"deadline_unix_ms":1}}

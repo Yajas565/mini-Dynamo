@@ -1,0 +1,22 @@
+flowchart LR
+  subgraph G0["Outside"]
+    X_CLIENT(["X-CLIENT<br/>Client"])
+    X_PROM(["X-PROM<br/>Prometheus"])
+  end
+  subgraph G1["Mini Dynamo (trust boundary)"]
+    CT_01["CT-01<br/>md-frontend"]
+    CT_02["CT-02<br/>md-worker"]
+    CT_03["CT-03<br/>md-engine-vllm"]
+  end
+  subgraph G2["Resources"]
+    X_GPU(["X-GPU<br/>GPU"])
+    X_MODEL(["X-MODEL<br/>Model Storage"])
+  end
+  X_CLIENT -- "IF-001 HTTP+SSE" --> CT_01
+  CT_01 -- "IF-010 request plane" --> CT_02
+  CT_02 -- "IF-016/019 control+events" --> CT_01
+  CT_02 -- "IF-013 loopback" --> CT_03
+  CT_03 -- "IF-014 CUDA via vLLM" --> X_GPU
+  CT_03 -- "IF-037 weights" --> X_MODEL
+  CT_01 -- "IF-036 tokenizer" --> X_MODEL
+  X_PROM -- "IF-029 scrape" --> CT_01

@@ -1,0 +1,21 @@
+flowchart LR
+  subgraph G0["md-worker #i"]
+    C_15["C-15<br/>WorkerAgent"]
+    C_13["C-13<br/>EngineAdapter"]
+  end
+  subgraph G1["md-engine-vllm #i"]
+    C_17["C-17<br/>VllmSidecar"]
+  end
+  subgraph G2["Hardware"]
+    X_GPU(["X-GPU<br/>GPU"])
+    X_MODEL(["X-MODEL<br/>Model Storage"])
+  end
+  subgraph G3["Monitoring"]
+    C_19["C-19<br/>BenchClient"]
+  end
+  C_19 -- "FR-051 NVML sampling" --> X_GPU
+  C_13 -->|IF-013| C_17
+  C_17 -->|IF-014| X_GPU
+  C_17 -.->|IF-022| C_13
+  C_15 -->|IF-035| C_13
+  C_17 ==>|IF-037| X_MODEL
