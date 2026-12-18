@@ -7,3 +7,8 @@ __pycache__/
 results/
 .env
 .DS_Store
+
+
+# Added by cargo
+
+/target
