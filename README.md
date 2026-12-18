@@ -49,16 +49,6 @@ flowchart LR
 | [10 Roadmap](docs/10-implementation-roadmap.md) | Milestones M0-M12, freeze checklist, change-impact process |
 | [11 Validation](docs/11-validation-report.md) | Automated and manual consistency checks |
 
-## Single source of truth
-
-Everything architectural lives in [`docs/architecture-explorer/data/*.json`](docs/architecture-explorer/data). Catalogs, matrices, diagrams, ADRs and the explorer are generated from it:
-
-```bash
-python3 tools/generate_docs.py           # regenerate docs and diagrams
-python3 -m pytest tests/architecture     # schema, references, traceability, staleness
-python3 tools/impact.py IF-010           # what is affected if this interface changes?
-cd docs/architecture-explorer && npm run build   # rebuild src/index.html
-```
 
 ## Repository layout
 
@@ -72,12 +62,3 @@ tools/                        doc generator and impact analysis
 src/index.html                built, self-contained architecture explorer
 ```
 
-Planned code layout (from M0): `crates/md-protocol`, `md-config`, `md-metrics`, `md-frontend`, `md-worker`, `md-bench`, and `python/md_engine_vllm`.
-
-## Relationship to NVIDIA Dynamo
-
-Mini Dynamo is an independent learning project, not affiliated with NVIDIA. It reimplements ideas, not code. Where it simplifies Dynamo, [09](docs/09-limitations-and-future-scope.md) says so.
-
-## License
-
-Apache-2.0 is intended (to match the ecosystem it learns from). Add the `LICENSE` file from GitHub's license picker before the first code milestone.
