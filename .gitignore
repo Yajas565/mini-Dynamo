@@ -7,7 +7,8 @@ __pycache__/
 results/
 .env
 .DS_Store
-src/engine.rs
+/docs/claude_generated
+/src/index.html
 
 
 # Added by cargo
