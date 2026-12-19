@@ -1,10 +1,9 @@
 # Mini Dynamo
 
-An educational, experimental distributed LLM inference system in Rust (and a little Python), inspired by [NVIDIA Dynamo](https://github.com/ai-dynamo/dynamo).
+A distributed LLM inference system in Rust (and a little Python), inspired by [NVIDIA Dynamo](https://github.com/ai-dynamo/dynamo).
 
-Mini Dynamo rebuilds Dynamo's core ideas at a size you can read end to end: a tokenizing HTTP frontend, worker registration with heartbeat leases, round-robin / least-loaded / **KV-cache-aware routing**, a request lifecycle with cancellation, deadlines, backpressure and migration, and **prefill/decode disaggregation** with KV transfer. Inference runs on a deterministic mock engine (CPU, for experiments and tests) or on vLLM (GPU) behind the same interface.
+Mini Dynamo rebuilds Dynamo's core ideas : a tokenizing HTTP frontend, worker registration with heartbeat leases, round-robin / least-loaded / **KV-cache-aware routing**, a request lifecycle with cancellation, deadlines, backpressure and migration, and **prefill/decode disaggregation** with KV transfer. 
 
-> **Status:** architecture blueprint frozen for review (milestone M0). No runtime code yet. Implementation proceeds milestone by milestone, see the [roadmap](docs/10-implementation-roadmap.md).
 
 ## Architecture at a glance
 
