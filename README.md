@@ -28,26 +28,6 @@ flowchart LR
   eng -->|IF-013 loopback| vllm[md-engine-vllm<br/>vLLM on GPU i]
 ```
 
-## Explore the architecture
-
-- **Interactive explorer:** open [`src/index.html`](src/index.html) in a browser (self-contained, no server needed). Layers, components, interfaces, requirements, data models, workflow playback, ADRs and docs, all generated from one data model. Click anything to highlight what it connects to.
-- **Documents:**
-
-| Doc | Contents |
-|---|---|
-| [00 Project definition](docs/00-project-definition.md) | Vision, scope, non-goals, assumptions, hardware questions |
-| [01 NVIDIA Dynamo analysis](docs/01-nvidia-dynamo-analysis.md) | Source-level study of Dynamo (commit `d48216c`), workflows A-F, Dynamo vs Mini Dynamo |
-| [02 SRS](docs/02-srs.md) | 7 business, 52 functional, 24 non-functional requirements, 16 business rules |
-| [03 Architecture](docs/03-architecture.md) | Context, containers, components, processes, 9 sequence diagrams, P/D, GPU, deployment, observability |
-| [04 Component catalog](docs/04-component-catalog.md) | 21 components with interfaces, data, errors, tests |
-| [05 Interface catalog](docs/05-interface-catalog.md) | 35 interfaces with full contracts, dependency graph, versioning rules |
-| [06 Data models](docs/06-data-models.md) | 20 entities, 4 state machines |
-| [07 Traceability](docs/07-traceability-matrix.md) | BR -> FR -> component -> interface -> data -> test, plus gap analysis |
-| [08 ADRs](docs/08-architecture-decisions/README.md) | Architecture style, backend, communication, discovery, tokenization |
-| [09 Limitations, failures, future](docs/09-limitations-and-future-scope.md) | Honest simplifications, failure analysis, extension plan |
-| [10 Roadmap](docs/10-implementation-roadmap.md) | Milestones M0-M12, freeze checklist, change-impact process |
-| [11 Validation](docs/11-validation-report.md) | Automated and manual consistency checks |
-
 
 ## Repository layout
 
