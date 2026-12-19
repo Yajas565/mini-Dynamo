@@ -5,27 +5,4 @@ A distributed LLM inference system in Rust (and a little Python), inspired by [N
 Mini Dynamo rebuilds Dynamo's core ideas : a tokenizing HTTP frontend, worker registration with heartbeat leases, round-robin / least-loaded / **KV-cache-aware routing**, a request lifecycle with cancellation, deadlines, backpressure and migration, and **prefill/decode disaggregation** with KV transfer. 
 
 
-## Architecture at a glance
-
-```mermaid
-flowchart LR
-  client([Client / md-bench]) -->|IF-001 HTTP + SSE| fe
-  subgraph fe[md-frontend]
-    gw[Gateway] --> rm[RequestManager] --> rt[Router]
-    rt --> reg[WorkerRegistry]
-    rt --> kvi[KvIndexer]
-    rm --> pc[RequestPlaneClient]
-    cs[ControlServer] --> reg
-    cs --> kvi
-  end
-  pc -->|IF-010 TCP frames| w1
-  subgraph w1[md-worker x N]
-    ws[WorkerServer] --> adm[AdmissionScheduler] --> eng[Engine trait]
-    eng --> mock[MockEngine]
-    agent[WorkerAgent]
-  end
-  agent -->|IF-016/019 register, heartbeat, KV events| cs
-  eng -->|IF-013 loopback| vllm[md-engine-vllm<br/>vLLM on GPU i]
-```
-
 
