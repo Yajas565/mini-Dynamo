@@ -1,6 +1,34 @@
 use serde::{Deserialize, Serialize};
 
+/* chat request 
+{
+    "model": "fake-1",
+    "messages": [
+        {
+            "role": "user",
+            "content": "hello there friend"
+        }
+    ],
+    "stream": true,
+    "max_tokens": 100
+}
 
+chat response 
+{
+  "id": "chatcmpl-123",
+  "object": "chat.completion.chunk",
+  "choices": [
+    {
+      "index": 0,
+      "delta": {
+        "content": null
+        "role": "assistant"
+      },
+      "finish_reason": null
+    }
+  ]
+}
+*/
 #[derive(Deserialize)]
 pub struct ChatRequest {
     pub model: String,
