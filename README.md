@@ -29,15 +29,3 @@ flowchart LR
 ```
 
 
-## Repository layout
-
-```text
-docs/                         blueprint (see table above)
-docs/architecture-explorer/   explorer source + the architecture data model
-docs/diagrams/                generated Mermaid diagrams
-schemas/                      JSON Schemas: wire request, worker registration, interface records
-tests/architecture/           consistency tests for the blueprint
-tools/                        doc generator and impact analysis
-src/index.html                built, self-contained architecture explorer
-```
-
