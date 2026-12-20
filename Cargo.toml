@@ -1,12 +1,9 @@
-[package]
-name = "mini-Dynamo"
-version = "0.1.0"
-edition = "2024"
+[workspace]
+members = ["crates/common", "crates/frontend"]
+resolver = "2"
 
-[dependencies]
-async-stream = "0.3.6"
-axum = "0.8.9"
-futures = "0.3.34"
-serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
-tokio = { version = "1.54.2", features = ["full"] }
+[workspace.dependencies]
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"

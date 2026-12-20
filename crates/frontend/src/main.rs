@@ -1,5 +1,5 @@
 mod engine;
-mod protocol;
+use common::protocol;
 
 use axum::{Router, routing::post, extract::Json, response::Sse, response::{Response, IntoResponse}};
 use axum::response::sse::Event;

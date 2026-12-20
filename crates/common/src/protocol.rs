@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
     "max_tokens": 100
 }
 
-chat response 
+chat response   
 {
   "id": "chatcmpl-123",
   "object": "chat.completion.chunk",
