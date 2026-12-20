@@ -8,9 +8,10 @@ use axum::response::sse::Event;
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use async_stream::stream;
-use futures::{Stream, StreamExt};
+use futures::StreamExt;
 use protocol::{ChatChunk, ChatRequest, ChunkChoice, Delta};
 use engine::generate;
+use tokio_stream::wrappers::ReceiverStream;
 
 static REQUEST_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -57,7 +58,8 @@ async fn chat_completions(
         .max_tokens
         .unwrap();
 
-    let mut tokens = Box::pin(generate(prompt, max_tokens));
+    let receiver = generate(prompt, max_tokens);
+    let mut tokens = ReceiverStream::new(receiver);
 
     if !data.stream {
         let mut output = String::new();
