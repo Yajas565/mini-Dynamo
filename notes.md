@@ -1,0 +1,1 @@
+1. If your engine used async_stream::stream! directly inside the response, generation probably already stopped when you pressed Ctrl+C. axum drops the response stream when the client goes away, and dropping a future or stream cancels it at its next .await. That's Rust's drop-based cancellation,

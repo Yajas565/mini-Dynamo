@@ -11,3 +11,9 @@ serde_json = { workspace = true }
 axum = "0.8.9"
 async-stream = "0.3.6"
 futures = "0.3.34"
+tracing.workspace = true
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+tokio-stream = "0.1.19"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full", "test-util"] }
