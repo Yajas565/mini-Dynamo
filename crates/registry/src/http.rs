@@ -14,7 +14,7 @@ pub fn create_router(registry: Registry) -> Router {
         .route("/register", post(register))
         .route("/heartbeat/{id}", post(heartbeat))
         .route("/workers", get(list_workers))
-        .route("/workers/{id}", delete(remove_worker))
+        .route("/worker/{id}", delete(remove_worker))
         .with_state(registry)
 }
 
@@ -57,6 +57,7 @@ async fn remove_worker(
     if registry.remove(id) {
         return StatusCode::NO_CONTENT;
     }
+
     StatusCode::NOT_FOUND
 }
 

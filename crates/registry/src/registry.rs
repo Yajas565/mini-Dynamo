@@ -2,8 +2,8 @@ use common::discovery::{RegisterRequest, RegisterResponse, WorkerView};
 use std::{
     collections::HashMap,
     sync::{RwLock, atomic::{AtomicU64, Ordering}, Arc},
-    time::{Duration, Instant},
 };
+use tokio::time::{Instant, Duration};
 
 
 struct WorkerRecord {
@@ -49,6 +49,8 @@ impl Registry {
             .write()
             .expect("registry lock poisoned")
             .insert(worker_id, worker_record);
+
+        tracing::info!("Worker registered: worker id = {}", worker_id);
 
         RegisterResponse {
             worker_id: worker_id,
@@ -96,5 +98,16 @@ impl Registry {
             }
         );
         removed_ids
+    }
+
+    pub fn remove(&self, id: u64) -> bool {
+
+        tracing::info!("Removing worker id = {}", id);
+
+        self.inner
+            .write()
+            .expect("registry lock poisoned")
+            .remove(&id)
+            .is_some()
     }
 }
