@@ -9,8 +9,7 @@ results/
 .DS_Store
 /docs/claude_generated
 /crates/frontend/src/index.html
-/src/bin
-
+/notes.md
 # Added by cargo
 
 /target
