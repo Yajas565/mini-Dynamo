@@ -1,20 +1,15 @@
 mod engine;
 use crate::engine::spawn_generate;
 use common::discovery::{RegisterRequest, RegisterResponse};
+use common::worker_protocol::{GenerateRequest, TokenEvent};
 use async_stream::stream;
-use axum::{extract::Json, response::Sse, Router, routing::{post, get}};
-use serde::Deserialize;
-use axum::response::sse::Event;
+use axum::{extract::Json, response:: Response, Router, routing::post, body::{Body, self}};
 use std::convert::Infallible;
-use futures::Stream;
-use reqwest::Client;
+use reqwest::{Client, StatusCode, header};
 use tokio::time;
 
-#[derive(Deserialize)]
-struct GenerateRequest {
-    prompt: String,
-    max_tokens: u32,
-}
+
+
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -132,19 +127,34 @@ async fn create_router() -> Router {
 
 async fn generate(
     Json(req): Json<GenerateRequest>,
-) -> Sse<impl Stream<Item=Result<Event, Infallible>>>{
+) -> Response {
     
     let mut tokens = spawn_generate(req.prompt, req.max_tokens);
 
     let output = stream! {
 
         while let Some(token) = tokens.recv().await {
+            let event = TokenEvent::Token{ text : token };
 
-            yield Ok(Event::default().data(token))
+            let mut line = serde_json::to_string(&event).unwrap();
+            line.push('\n');
+
+            yield Ok::<_, Infallible>(body::Bytes::from(line))
         }
-    };
 
-   Sse::new(output) 
+        let event = TokenEvent::Done{ finish_reason : "stop".to_string() }; 
+
+        let mut line = serde_json::to_string(&event).unwrap();
+        line.push('\n');
+        
+        yield Ok::<_, Infallible>(body::Bytes::from(line))
+    };
+    
+    //now engine will respond with {type: token, text: hello}
+    Response::builder()
+        .header(header::CONTENT_TYPE, "application/x-ndjson")
+        .body(Body::from_stream(output))
+        .unwrap()
 }
 
 async fn register_worker(
