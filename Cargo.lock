@@ -258,6 +258,7 @@ dependencies = [
  "axum",
  "common",
  "futures",
+ "reqwest",
  "serde",
  "serde_json",
  "tokio",
@@ -986,6 +987,14 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "router"
+version = "0.1.0"
+dependencies = [
+ "common",
+ "tokio",
 ]
 
 [[package]]

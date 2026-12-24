@@ -1,4 +1,5 @@
 mod engine;
+mod discovery;
 use common::protocol;
 
 use std::sync::atomic::{AtomicU64, Ordering};

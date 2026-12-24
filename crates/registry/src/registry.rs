@@ -111,3 +111,9 @@ impl Registry {
             .is_some()
     }
 }
+
+
+// this tells to the rust, that compile the registry_tests file only when running tests.
+#[cfg(test)]
+#[path = "registry_tests.rs"]
+mod tests;
