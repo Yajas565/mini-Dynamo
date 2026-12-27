@@ -1,44 +1,65 @@
+mod proxy;
 mod engine;
 mod discovery;
 use common::protocol;
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use tracing::instrument;
 use axum::{Router, routing::post, extract::Json, response::Sse, response::{Response, IntoResponse}};
 use axum::response::sse::Event;
 use std::convert::Infallible;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use async_stream::stream;
 use futures::StreamExt;
 use protocol::{ChatChunk, ChatRequest, ChunkChoice, Delta};
-use engine::generate;
 use tokio_stream::wrappers::ReceiverStream;
+use crate::proxy::{AppState, generate};
+use router::{load::LoadTracker, policy::{RoundRobin, LeastLoaded, RoutingPolicy}};
+use crate::discovery::spawn_discovery;
+use reqwest::Client;
+
 
 static REQUEST_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 #[tokio::main]
-async fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .init();
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt().init();
+
+    let registry_url = "http://127.0.0.1:3001".to_string();
+
+    let client = Client::new();
+
+    let workers = spawn_discovery(client.clone(), registry_url).await;
+
+    let load_tracker = LoadTracker::default();
+
+    let policy: Arc<dyn RoutingPolicy> = Arc::new(RoundRobin::new());
+
+    let state = AppState {
+        load: load_tracker,
+        policy: policy,
+        workers: workers,
+        client: client,
+    };
 
     let app = Router::new()
-        .route("/v1/chat/completions", post(chat_completions));
+        .route("/generate", post(generate))
+        .with_state(state);
 
     let address = SocketAddr::from(([127,0,0,1], 3000));
 
     let listener = tokio::net::TcpListener::bind(address)
-        .await
-        .unwrap();
+        .await?;
 
-    tracing::info!(%address, "server listening");
+    tracing::info!("Frontend server listening on port 3000");
 
     axum::serve(listener, app)
-    .await
-    .unwrap();
+    .await?;
+
+    Ok(())
 }
 
-
+/* 
 #[tracing::instrument(skip(data), fields(request_id))]
 async fn chat_completions(
     Json(data): Json<ChatRequest>
@@ -170,4 +191,4 @@ async fn chat_completions(
     Sse::new(output).into_response()
 
 }
-
+*/
