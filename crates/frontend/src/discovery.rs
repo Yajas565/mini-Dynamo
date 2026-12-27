@@ -4,7 +4,7 @@ use common::discovery::WorkerView;
 use tokio::time::{interval, Duration};
 
 
-async fn spawn_discovery(
+pub async fn spawn_discovery(
     client: Client,
     registry_url: String,
 ) -> Receiver<Vec<WorkerView>> {
