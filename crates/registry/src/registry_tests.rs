@@ -3,7 +3,7 @@ use crate::registry::{Registry, RegistryError};
 use tokio::time::{Duration, self, Instant};
 // these tests are there to verify registrys state management logic
 
-pub fn create_request(port: u16) -> RegisterRequest {
+fn create_request(port: u16) -> RegisterRequest {
 
     RegisterRequest {
         address: format!("127.0.0.1:{}", port),
