@@ -1,8 +1,7 @@
 mod proxy;
 mod engine;
+mod line_splitter;
 mod discovery;
-use common::protocol;
-
 use std::sync::atomic::{AtomicU64, Ordering};
 use axum::{Router, routing::post, extract::Json, response::Sse, response::{Response, IntoResponse}};
 use axum::response::sse::Event;
@@ -11,15 +10,34 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use async_stream::stream;
 use futures::StreamExt;
-use protocol::{ChatChunk, ChatRequest, ChunkChoice, Delta};
-use tokio_stream::wrappers::ReceiverStream;
 use crate::proxy::{AppState, generate};
 use router::{load::LoadTracker, policy::{RoundRobin, LeastLoaded, RoutingPolicy}};
 use crate::discovery::spawn_discovery;
 use reqwest::Client;
 
-
 static REQUEST_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+
+struct Config {
+    policy: String,
+}
+
+impl Config {
+
+    fn from_args() -> Self {
+        
+        let args: Vec<String> = std::env::args().collect();
+
+        let policy = args
+            .get(1)
+            .cloned()
+            .unwrap_or_else(|| "rr".to_string());
+
+        Self {
+            policy: policy,
+        }
+    }
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -33,7 +51,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let load_tracker = LoadTracker::default();
 
-    let policy: Arc<dyn RoutingPolicy> = Arc::new(RoundRobin::new());
+    let policy: Arc<dyn RoutingPolicy> = match Config::from_args().policy.as_str() {
+        "rr" => Arc::new(RoundRobin::new()),
+        "least" => Arc::new(LeastLoaded::new()),
+        other => panic!("unknown routing policy: {other}, use rr or least"),
+    };
 
     let state = AppState {
         load: load_tracker,
