@@ -25,7 +25,7 @@ fn workers() -> Vec<WorkerView> {
 }
 
 #[test]
-pub fn round_robin_cycles_through_workers() {
+fn round_robin_cycles_through_workers() {
 
     let workers = workers();
     let policy = RoundRobin::new();
@@ -39,7 +39,7 @@ pub fn round_robin_cycles_through_workers() {
 }
 
 #[test]
-pub fn least_loaded_selects_worker_with_least_load() {
+fn least_loaded_selects_worker_with_least_load() {
     
     let workers = workers();
     let policy = LeastLoaded::new();
@@ -56,7 +56,7 @@ pub fn least_loaded_selects_worker_with_least_load() {
 
 
 #[test]
-pub fn both_policies_return_none_for_empty_workers() {
+fn both_policies_return_none_for_empty_workers() {
 
     let round_robin = RoundRobin::new();
     let least_loaded = LeastLoaded::new();
