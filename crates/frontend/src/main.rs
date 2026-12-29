@@ -2,6 +2,8 @@ mod proxy;
 mod engine;
 mod line_splitter;
 mod discovery;
+mod attempt;
+use core::time;
 use std::sync::atomic::{AtomicU64, Ordering};
 use axum::{Router, routing::post, extract::Json, response::Sse, response::{Response, IntoResponse}};
 use axum::response::sse::Event;
@@ -45,7 +47,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let registry_url = "http://127.0.0.1:3001".to_string();
 
-    let client = Client::new();
+    let client = Client::builder()
+        .connect_timeout(time::Duration::from_secs(1))
+        .build()?;
 
     let workers = spawn_discovery(client.clone(), registry_url).await;
 
