@@ -14,7 +14,7 @@ pub enum AttemptError {
     EndedEarly, //worker closed its stream without sending an event
 }
 
-pub type TokenStream = Pin<Box<dyn Stream<Item = Result<TokenEvent, AttemptError>>>>;
+pub type TokenStream = Pin<Box<dyn Stream<Item = Result<TokenEvent, AttemptError>> + Send>>;
 
 
 pub async fn try_worker(
@@ -52,16 +52,33 @@ pub async fn try_worker(
 
         let mut splitter = LineSplitter::default();
 
-        while let Some(chunk) = upstream.next().await {
+        loop {
 
-            let chunk = match chunk {
-                Ok(chunk) => chunk,
-                Err(error) => {
+            let next_chunk = tokio::time::timeout(
+                tokio::time::Duration::from_secs(10),
+                upstream.next()
+            )
+            .await;
+
+            let chunk = match next_chunk {
+                Err(_) => {
+                    yield Err(AttemptError::Timeout);
+                    return;
+                },
+
+                Ok(None) => {
+                    yield Err(AttemptError::EndedEarly);
+                    return;
+                } ,
+
+                Ok(Some(Err(_))) => {
                     yield Err(AttemptError::Connect);
                     return;
-                }
-            };
+                } ,
 
+                Ok(Some(Ok(chunk))) => chunk,
+            };
+            
             for line in splitter.push(&chunk) {
 
                 if line.is_empty() {
@@ -70,7 +87,7 @@ pub async fn try_worker(
 
                 let event: TokenEvent = match serde_json::from_str(&line) {
                     Ok(event) => event,
-                    Err(error) => {
+                    Err(_) => {
                         yield Err(AttemptError::EndedEarly);
                         return;
                     }
@@ -85,9 +102,8 @@ pub async fn try_worker(
                 }
             }
         }
-
-        yield Err(AttemptError::EndedEarly);
     };
+
 
     let mut token_stream: TokenStream = Box::pin(output);
 
@@ -96,8 +112,14 @@ pub async fn try_worker(
         token_stream.next()
     )
     .await
-    .map_err(|err| AttemptError::Timeout)?
+    .map_err(|_| AttemptError::Timeout)?
     .ok_or(AttemptError::EndedEarly)??;
 
     Ok((first_event, token_stream))
+    
 }
+
+
+#[cfg(test)]
+#[path = "attempt_tests.rs"]
+mod tests;
