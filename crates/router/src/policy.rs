@@ -3,7 +3,7 @@ use crate::load::LoadTracker;
 use std::sync::{atomic::{AtomicUsize, Ordering}, Arc};
 
 
-pub trait RoutingPolicy {
+pub trait RoutingPolicy : Send + Sync {
 
     //using &self, because what if multiple instances of the same policy like roundrobin are used to forward the requests
     fn pick(
@@ -21,7 +21,7 @@ pub struct RoundRobin {
 
 impl RoundRobin {
 
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             counter: AtomicUsize::new(0),
         }
@@ -51,7 +51,7 @@ impl RoutingPolicy for RoundRobin {
 pub struct LeastLoaded {}
 
 impl LeastLoaded {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self{}
     }
 }

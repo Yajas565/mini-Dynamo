@@ -43,6 +43,8 @@ pub async fn try_worker(
     //checking whether the request is success or not
     if !response.status().is_success() {
         
+        //it can also return 4xx in the BadStatus, so i have to handle this 4xx
+        //because it is non retryable.~
         return Err(AttemptError::BadStatus(response.status()));
     }
 

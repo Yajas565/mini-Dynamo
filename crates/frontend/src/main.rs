@@ -1,5 +1,4 @@
 mod proxy;
-mod engine;
 mod line_splitter;
 mod discovery;
 mod attempt;

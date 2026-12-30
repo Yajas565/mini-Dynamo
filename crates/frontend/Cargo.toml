@@ -5,16 +5,19 @@ edition = "2024"
 
 [dependencies]
 common = { path = "../common" }
+router = { path = "../router"}
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-axum = "0.8.9"
+futures-util = "0.3"
+axum = {version = "0.8.9", features = ["macros"]}
 async-stream = "0.3.6"
 futures = "0.3.34"
 tracing.workspace = true
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 tokio-stream = "0.1.19"
-reqwest = { version = "0.12", features = ["json"] }
+reqwest = { version = "0.12", features = ["json", "stream"] }
+uuid = { version = "1.29.3", features = ["v4", "v7"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full", "test-util"] }

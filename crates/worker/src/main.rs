@@ -1,7 +1,8 @@
 mod engine;
 use crate::engine::spawn_generate;
 use common::discovery::{RegisterRequest, RegisterResponse};
-use common::worker_protocol::{GenerateRequest, TokenEvent};
+use common::worker_protocol::{TokenEvent};
+use common::protocol::ChatRequest;
 use async_stream::stream;
 use axum::{extract::Json, response:: Response, Router, routing::post, body::{Body, self}};
 use std::convert::Infallible;
@@ -126,10 +127,19 @@ async fn create_router() -> Router {
 }
 
 async fn generate(
-    Json(req): Json<GenerateRequest>,
+    Json(req): Json<ChatRequest>,
 ) -> Response {
-    
-    let mut tokens = spawn_generate(req.prompt, req.max_tokens);
+
+    let prompt = req
+        .messages
+        .last()    
+        .map_or_default(|msg| msg.content.clone());
+
+    let max_tokens = req
+        .max_tokens
+        .unwrap();
+
+    let mut tokens = spawn_generate(prompt, max_tokens);
 
     let output = stream! {
 

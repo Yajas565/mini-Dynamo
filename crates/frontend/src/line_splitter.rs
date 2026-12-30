@@ -32,3 +32,7 @@ impl LineSplitter {
         lines
     }
 }
+
+#[cfg(test)]
+#[path="line_splitter_tests.rs"]
+mod tests;

@@ -3,7 +3,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
 use std::sync::RwLock;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct LoadTracker {
     inner: Arc<RwLock<HashMap<u64, Arc<AtomicUsize>>>>,
 }
