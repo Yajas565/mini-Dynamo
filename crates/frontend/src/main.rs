@@ -12,7 +12,7 @@ use std::sync::Arc;
 use async_stream::stream;
 use futures::StreamExt;
 use crate::proxy::{AppState, generate};
-use router::{load::LoadTracker, policy::{RoundRobin, LeastLoaded, RoutingPolicy}};
+use router::{health::WorkerHealth, load::LoadTracker, policy::{LeastLoaded, RoundRobin, RoutingPolicy}};
 use crate::discovery::spawn_discovery;
 use reqwest::Client;
 
@@ -62,6 +62,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let state = AppState {
         load: load_tracker,
+        health: WorkerHealth::default(),
         policy: policy,
         workers: workers,
         client: client,
