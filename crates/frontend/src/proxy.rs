@@ -77,6 +77,31 @@ async fn select_and_attempt(
                 
                 tracing::error!("worker {} failed: {:?}", worker.worker_id, error);
 
+                match error {
+
+                    AttemptError::BadStatus(status) => {
+
+                        if status.is_client_error() {
+                            //i am returning on the 4xx status immediately, because there is no benefit
+                            //in again trying a wrong client request, this will goint to give the same response
+                            //for any other worker as well.
+                            return Err(status);
+                        }
+
+                        if status.is_server_error() {
+
+                            continue;
+                        }
+
+                        return Err(status);
+                    }
+
+                    AttemptError::Connect|
+                    AttemptError::EndedEarly|
+                    AttemptError::Timeout => {
+                        continue;
+                    }
+                }
             }
         }
     }
