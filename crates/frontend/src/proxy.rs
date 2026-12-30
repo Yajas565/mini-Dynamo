@@ -1,5 +1,5 @@
 use common::{worker_protocol::{TokenEvent}, discovery::WorkerView};
-use router::load::LoadTracker;
+use router::load::{InflightGuard, LoadTracker};
 use router::policy::RoutingPolicy;
 use std::sync::Arc;
 use tokio::sync::watch;
@@ -7,7 +7,7 @@ use axum::{body::Body, extract::{Json, State}, response::{IntoResponse, Response
 use reqwest::{Client, StatusCode, header};
 use async_stream::stream;
 use futures_util::StreamExt;
-use crate::line_splitter::LineSplitter;
+use crate::{attempt::{AttemptError, TokenStream, try_worker}, line_splitter::LineSplitter};
 use common::protocol::{ChunkChoice, Delta, ChatChunk, ChatRequest};
 use axum::response::sse::Event;
 use std::convert::Infallible;
@@ -19,6 +19,71 @@ pub struct AppState {
     pub workers: watch::Receiver<Vec<WorkerView>>,
     pub client: Client,
 }
+
+pub fn select_worker(
+    attempted: &[u64],
+    workers: &[WorkerView],
+    load: &LoadTracker,
+    policy: Arc<dyn RoutingPolicy>
+) -> Option<WorkerView> {
+
+    let workers:Vec<WorkerView> = workers
+        .iter()
+        .filter(|worker| !attempted.contains(&worker.worker_id))
+        .cloned()
+        .collect();
+
+    policy.pick(&workers, &load)
+}
+
+
+async fn select_and_attempt(
+    state: AppState,
+    req: ChatRequest,
+) -> Result<(TokenEvent, TokenStream, InflightGuard), StatusCode> {
+    let workers = state.workers.borrow().clone();
+
+    let mut attempted = Vec::new();
+
+    for _ in 0..3 {
+
+        let worker = match select_worker(
+            &attempted,
+            &workers,
+            &state.load,
+            state.policy.clone(),
+        )
+        {
+            Some(worker) => worker,
+
+            None => break,
+        };
+
+        attempted.push(worker.worker_id);
+
+        tracing::info!("Attempting worker {}", worker.worker_id);
+        
+        let guard = state.load.acquire(worker.worker_id);
+
+        match try_worker(&state.client, &worker, &req).await
+        {
+
+            Ok((first_event, token_stream)) => {
+                
+                return Ok((first_event, token_stream, guard));
+            }
+
+            Err(error) => {
+                
+                tracing::error!("worker {} failed: {:?}", worker.worker_id, error);
+
+            }
+        }
+    }
+
+    Err(StatusCode::BAD_GATEWAY)
+}
+
 
 pub async fn generate(
     State(state): State<AppState>,
