@@ -1,5 +1,5 @@
 use common::{worker_protocol::{TokenEvent}, discovery::WorkerView};
-use router::load::{InflightGuard, LoadTracker};
+use router::{health::WorkerHealth, load::{InflightGuard, LoadTracker}};
 use router::policy::RoutingPolicy;
 use std::sync::Arc;
 use tokio::sync::watch;
@@ -15,6 +15,7 @@ use std::convert::Infallible;
 #[derive(Clone)]
 pub struct AppState {
     pub load: LoadTracker,
+    pub health: WorkerHealth,
     pub policy: Arc<dyn RoutingPolicy>,
     pub workers: watch::Receiver<Vec<WorkerView>>,
     pub client: Client,
@@ -24,14 +25,28 @@ pub fn select_worker(
     attempted: &[u64],
     workers: &[WorkerView],
     load: &LoadTracker,
-    policy: Arc<dyn RoutingPolicy>
+    health: &WorkerHealth,
+    policy: Arc<dyn RoutingPolicy>,
 ) -> Option<WorkerView> {
 
-    let workers:Vec<WorkerView> = workers
+    let available:Vec<WorkerView> = workers
+        .iter()
+        .filter(|worker| !attempted.contains(&worker.worker_id) && health.is_available(worker.worker_id))
+        .cloned()
+        .collect();
+
+    //if no worker is available because all are cooling down, we will anyway take the workers from the available workers.
+    let workers: Vec<WorkerView> = if available.is_empty() {
+
+        workers
         .iter()
         .filter(|worker| !attempted.contains(&worker.worker_id))
         .cloned()
-        .collect();
+        .collect()
+    }
+    else {
+        available
+    };
 
     policy.pick(&workers, &load)
 }
@@ -51,6 +66,7 @@ async fn select_and_attempt(
             &attempted,
             &workers,
             &state.load,
+            &state.health,
             state.policy.clone(),
         )
         {
@@ -83,7 +99,7 @@ async fn select_and_attempt(
 
                         if status.is_client_error() {
                             //i am returning on the 4xx status immediately, because there is no benefit
-                            //in again trying a wrong client request, this will goint to give the same response
+                            //in again trying a wrong client request, this will going to give the same response
                             //for any other worker as well.
                             return Err(status);
                         }
