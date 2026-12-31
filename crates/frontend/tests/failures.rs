@@ -1,0 +1,123 @@
+use std::{sync::Arc, time::Duration};
+
+use axum::{Router, body::Body, http::Response, routing::post};
+use common::{discovery::WorkerView, protocol::{ChatRequest, Message}};
+use frontend::{AppState, build_app};
+use reqwest::{Client, StatusCode};
+use router::{health::WorkerHealth, load::LoadTracker, policy::RoundRobin};
+use tokio::sync::watch;
+
+
+
+async fn start_the_healthy_worker() -> String {
+
+    let app = Router::new()
+        .route("/generate", post(async move || {
+            let body = concat!(
+                "{\"type\": \"token\", \"text\": \"Hello\"}\n",
+                "{\"type\": \"token\", \"text\": \"there\"}\n",
+                "{\"type\": \"done\", \"finish_reason\": \"stop\"}\n",
+            );
+
+            Response::builder()
+            .status(StatusCode::OK)
+            .body(Body::from(body))
+            .unwrap()
+        }));
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+
+        let address = listener.local_addr().unwrap().to_string();
+
+        tokio::spawn(async move {
+            axum::serve(listener, app)
+            .await
+            .unwrap();
+        });
+
+    address
+}
+
+
+#[tokio::test]
+async fn retries_when_first_worker_fails() {
+
+    //create an address where no worker is listening.
+    let failing_worker_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+
+    let failing_worker_address = failing_worker_listener.local_addr().unwrap().to_string();
+
+    drop(failing_worker_listener);
+
+    //starting the healthy worker
+    let healthy_worker_address = start_the_healthy_worker().await;
+
+    let workers = vec![
+        WorkerView {
+        worker_id: 1,
+        address: failing_worker_address,
+        model: "fake".to_string(),
+        },
+
+        WorkerView {
+        worker_id: 2,
+        address: healthy_worker_address,
+        model: "fake".to_string(),
+        },
+    ];
+
+    let (_tx, rx) = watch::channel(workers);
+
+    let state = AppState {
+        load: LoadTracker::default(),
+        health: WorkerHealth::default(),
+        policy: Arc::new(RoundRobin::new()),
+        workers: rx,
+        client: Client::builder()
+            .connect_timeout(Duration::from_secs(1))
+            .build()
+            .unwrap(),
+    };
+
+    //constructing the app state
+    let app = build_app(state);
+
+    //making the frontend listener
+    let frontend_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+
+    let frontend_server_address = frontend_listener.local_addr().unwrap().to_string();
+
+    tokio::spawn(async move {
+        axum::serve(frontend_listener, app)
+        .await
+        .unwrap()
+    });
+
+
+    let request =  ChatRequest {
+        model: "fake-1".to_string(),
+        messages: vec![
+            Message {
+                role: "user".to_string(),
+                content: "hello there friend".to_string(),
+            }
+        ],
+        stream: true,
+        max_tokens: Some(10),
+    };
+
+    let response = Client::new()
+        .post(format!("http://{}/generate", frontend_server_address))
+        .json(&request)
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = response.text().await.unwrap();
+
+    assert!(body.contains("Hello"));
+    assert!(body.contains("there"));
+    assert!(body.contains("stop"));
+}
