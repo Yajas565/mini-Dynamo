@@ -2,24 +2,17 @@ use common::{worker_protocol::{TokenEvent}, discovery::WorkerView};
 use router::{health::WorkerHealth, load::{InflightGuard, LoadTracker}};
 use router::policy::RoutingPolicy;
 use std::sync::Arc;
-use tokio::sync::watch;
-use axum::{body::Body, extract::{Json, State}, response::{IntoResponse, Response, Sse}};
-use reqwest::{Client, StatusCode, header};
+use axum::{extract::{Json, State}, response::{IntoResponse, Response, Sse}};
+use reqwest::{StatusCode};
 use async_stream::stream;
 use futures_util::StreamExt;
-use crate::{attempt::{AttemptError, TokenStream, try_worker}, line_splitter::LineSplitter};
+use crate::{attempt::{AttemptError, TokenStream, try_worker}};
 use common::protocol::{ChunkChoice, Delta, ChatChunk, ChatRequest};
 use axum::response::sse::Event;
 use std::convert::Infallible;
+use crate::AppState;
 
-#[derive(Clone)]
-pub struct AppState {
-    pub load: LoadTracker,
-    pub health: WorkerHealth,
-    pub policy: Arc<dyn RoutingPolicy>,
-    pub workers: watch::Receiver<Vec<WorkerView>>,
-    pub client: Client,
-}
+
 
 pub fn select_worker(
     attempted: &[u64],
