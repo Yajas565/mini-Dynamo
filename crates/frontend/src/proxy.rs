@@ -106,6 +106,8 @@ async fn select_and_attempt(
 
                         if status.is_server_error() {
 
+                            state.health.mark_failed(worker.worker_id);
+
                             continue;
                         }
 
@@ -115,6 +117,9 @@ async fn select_and_attempt(
                     AttemptError::Connect|
                     AttemptError::EndedEarly|
                     AttemptError::Timeout => {
+
+                        state.health.mark_failed(worker.worker_id);
+
                         continue;
                     }
                 }
