@@ -8,7 +8,7 @@ results/
 .env
 .DS_Store
 /docs/claude_generated
-# /crates/frontend/src/index.html
+/crates/frontend/src/index.html
 /notes.md
 # Added by cargo
 
