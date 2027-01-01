@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/common", "crates/frontend", "crates/registry", "crates/router", "crates/worker", "crates/router"]
+members = ["crates/common", "crates/frontend", "crates/registry", "crates/router", "crates/worker", "crates/python"]
 resolver = "2"
 
 [workspace.dependencies]

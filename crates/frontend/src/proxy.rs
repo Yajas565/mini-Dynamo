@@ -129,6 +129,8 @@ pub async fn generate(
     Json(req): Json<ChatRequest>,
 ) -> Response {
 
+    tracing::info!("entered generate");
+
     let (first_event, mut token_stream, inflight_guard) = match select_and_attempt(state, req).await
     {
         Ok(result) => result,
@@ -264,14 +266,18 @@ pub async fn generate(
 
                     tracing::error!("error occured while streaming: {:?}", error);
 
-                    yield Ok::<Event, Infallible>(Event::default().data(r#"{"error": {"message": "worker failed", "type": "server error"} }"#))
+                    yield Ok::<Event, Infallible>(Event::default().data(r#"{"error": {"message": "worker failed", "type": "server error"} }"#));
+
+                    return 
                 }
 
                 None => {
 
                     tracing::error!("worker stream ended without Done event");
 
-                    yield Ok::<Event, Infallible>(Event::default().data(r#"{"error": {"message": "worker failed", "type": "server error"} }"#))
+                    yield Ok::<Event, Infallible>(Event::default().data(r#"{"error": {"message": "worker failed", "type": "server error"} }"#));
+
+                    return
                 }
             }
         }
