@@ -1,7 +1,7 @@
 use common::{worker_protocol::{TokenEvent}, discovery::WorkerView};
 use router::{health::WorkerHealth, load::{InflightGuard, LoadTracker}};
 use router::policy::RoutingPolicy;
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 use axum::{body::{Body, Bytes}, extract::{Json, State}, response::{IntoResponse, Response, Sse}};
 use reqwest::{StatusCode, header};
 use async_stream::stream;
@@ -13,9 +13,11 @@ use std::convert::Infallible;
 use crate::AppState;
 
 
+const MAX_ATTEMPTS_LOOP: usize = 3;
+const MAX_ATTEMPTS_WORKER: usize = 3;
 
 pub fn select_worker(
-    attempted: &[u64],
+    attempted: &HashSet<u64>,
     workers: &[WorkerView],
     load: &LoadTracker,
     health: &WorkerHealth,
@@ -46,14 +48,14 @@ pub fn select_worker(
 
 
 async fn select_and_attempt(
-    state: AppState,
-    req: ChatRequest,
+    state: &AppState,
+    req: &ChatRequest,
+    attempted: &mut HashSet<u64>,
 ) -> Result<(TokenEvent, TokenStream, InflightGuard), StatusCode> {
+
     let workers = state.workers.borrow().clone();
 
-    let mut attempted = Vec::new();
-
-    for _ in 0..3 {
+    for _ in 0..MAX_ATTEMPTS_WORKER {
 
         let worker = match select_worker(
             &attempted,
@@ -68,7 +70,7 @@ async fn select_and_attempt(
             None => break,
         };
 
-        attempted.push(worker.worker_id);
+        attempted.insert(worker.worker_id);
 
         tracing::info!("Attempting worker {}", worker.worker_id);
         
@@ -133,7 +135,145 @@ pub async fn generate(
 
     let streaming = req.stream;
 
-    let (first_event, mut token_stream, inflight_guard) = match select_and_attempt(state, req).await
+    let mut attempted = HashSet::new();
+
+    let chat_id = format!("chatcmpl-{}", uuid::Uuid::new_v4());
+
+    if !streaming {
+
+        let mut attempt: usize = 0;
+
+        let available_workers_count = state.workers.borrow().len();
+
+        while attempt < MAX_ATTEMPTS_LOOP {
+
+            attempt += 1;
+
+            let mut content = String::new();
+            let mut finish_reason: Option<String> = None ;
+
+            let (first_event, mut token_stream, inflight_guard) = match select_and_attempt(&state, &req, &mut attempted).await
+            {
+                Ok(result) => result,
+
+                Err(status) => {
+                    tracing::error!("Worker request failed");
+
+
+                    if !(attempt < MAX_ATTEMPTS_LOOP && available_workers_count > attempted.len()) {
+
+                        continue;
+                    }
+
+                    return status.into_response();
+                }
+            };
+
+            let _guard = inflight_guard;
+
+
+            match first_event {
+
+                TokenEvent::Token {text} => {
+                    
+                    content.push_str(&text);
+                }
+
+                TokenEvent::Done {finish_reason: reason} => {
+
+                    finish_reason = Some(reason);
+                }
+            };
+
+
+            while finish_reason.is_none(){
+
+                match token_stream.next().await {
+
+                    Some(Ok(event)) => {
+
+                        match event {
+                            TokenEvent::Token {text} => {
+
+                                content.push_str(&text);
+                            },
+
+                            TokenEvent::Done {finish_reason: reason} => {
+
+                                finish_reason = Some(reason);
+                        },
+                        }
+                    }
+
+                    Some(Err(error)) => {
+
+                        if (attempt < MAX_ATTEMPTS_LOOP && available_workers_count > attempted.len()) {
+
+                            break;
+                        }
+
+                        tracing::error!("error occured while streaming: {:?}", error);
+
+                        let body = Body::from(r#"{"error": {"message": "worker failed", "type": "server error"} }"#);
+
+                        return  Response::builder()
+                                .status(StatusCode::BAD_GATEWAY)
+                                .header(header::CONTENT_TYPE, "application/json")
+                                .body(body)
+                                .unwrap()   
+                    }
+
+                    None => {
+
+                        if (attempt < MAX_ATTEMPTS_LOOP && available_workers_count > attempted.len()) {
+
+                            break;
+                        }
+
+                        tracing::error!("worker stream ended without Done event");
+
+                        let body = Body::from(r#"{"error": {"message": "worker failed", "type": "server error"} }"#);
+
+                        return  Response::builder()
+                                .status(StatusCode::BAD_GATEWAY)
+                                .header(header::CONTENT_TYPE, "application/json")
+                                .body(body)
+                                .unwrap()   
+                    }
+                }
+            }
+
+            if !finish_reason.is_none() {
+                let final_content = ChatChunk {
+                    id: chat_id.clone(),
+                    object: "chat.completion.chunk".to_string(),
+                    choices: vec![
+                        ChunkChoice {
+                            index: 0, 
+                            delta: Delta {
+                                role: Some("assistant".to_string()),
+                                content: Some(content),
+                            },
+                            finish_reason: finish_reason,
+                            }
+                        ],
+                };
+
+                let body = Body::from(serde_json::to_string(&final_content).unwrap());
+
+                return Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(body)
+                    .unwrap();
+
+                    }
+        }
+
+    }
+
+
+    let (first_event, mut token_stream, inflight_guard) = match select_and_attempt(&state, &req, &mut attempted).await
     {
         Ok(result) => result,
 
@@ -143,108 +283,6 @@ pub async fn generate(
             return status.into_response();
         }
     };
-
-    let chat_id = format!("chatcmpl-{}", uuid::Uuid::new_v4());
-
-    if !streaming {
-
-        let attempt = 0;
-
-        const MAX_ATTEMPTS: u32 = 3;
-
-        // while attempt < MAX_ATTEMPTS {
-
-
-        let mut content = String::new();
-
-        let _guard = inflight_guard;
-
-        let mut finish_reason: Option<String> = None ;
-
-        match first_event {
-
-            TokenEvent::Token {text} => {
-                
-                content.push_str(&text);
-            }
-
-            TokenEvent::Done {finish_reason: reason} => {
-
-                finish_reason = Some(reason);
-           }
-        };
-
-
-        while finish_reason.is_none(){
-
-            match token_stream.next().await {
-
-                Some(Ok(event)) => {
-
-                    match event {
-                        TokenEvent::Token {text} => {
-
-                            content.push_str(&text);
-                        },
-
-                        TokenEvent::Done {finish_reason: reason} => {
-
-                            finish_reason = Some(reason);
-                       },
-                    }
-                }
-
-                Some(Err(error)) => {
-
-                    tracing::error!("error occured while streaming: {:?}", error);
-
-                    let body = Body::from(r#"{"error": {"message": "worker failed", "type": "server error"} }"#);
-
-                    return  Response::builder()
-                            .status(StatusCode::BAD_GATEWAY)
-                            .header(header::CONTENT_TYPE, "application/json")
-                            .body(body)
-                            .unwrap()   
-                }
-
-                None => {
-
-                    tracing::error!("worker stream ended without Done event");
-
-                    let body = Body::from(r#"{"error": {"message": "worker failed", "type": "server error"} }"#);
-
-                    return  Response::builder()
-                            .status(StatusCode::BAD_GATEWAY)
-                            .header(header::CONTENT_TYPE, "application/json")
-                            .body(body)
-                            .unwrap()   
-                }
-            }
-        }
-
-        let final_content = ChatChunk {
-            id: chat_id.clone(),
-            object: "chat.completion.chunk".to_string(),
-            choices: vec![
-                ChunkChoice {
-                    index: 0, 
-                    delta: Delta {
-                        role: Some("assistant".to_string()),
-                        content: Some(content),
-                    },
-                    finish_reason: finish_reason,
-                    }
-                ],
-        };
-
-        let body = Body::from(serde_json::to_string(&final_content).unwrap());
-
-        return Response::builder()
-               .status(StatusCode::OK)
-               .header(header::CONTENT_TYPE, "application/json")
-               .body(body)
-               .unwrap();
-    }
 
 
     let  output = stream!{
