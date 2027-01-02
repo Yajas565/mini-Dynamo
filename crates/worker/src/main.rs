@@ -1,15 +1,23 @@
 mod engine;
 use crate::engine::spawn_generate;
+use axum::extract::State;
+use axum::routing::get;
 use common::discovery::{RegisterRequest, RegisterResponse};
 use common::worker_protocol::{TokenEvent};
 use common::protocol::ChatRequest;
 use async_stream::stream;
 use axum::{extract::Json, response:: Response, Router, routing::post, body::{Body, self}};
+use serde_json::{Value, json};
 use std::convert::Infallible;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use reqwest::{Client, StatusCode, header};
 use tokio::time;
 
-
+#[derive(Clone)]
+struct WorkerState {
+    ready: Arc<AtomicBool>,
+}
 
 
 #[tokio::main]
@@ -25,10 +33,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let address = format!("127.0.0.1:{}", port);
 
+    let worker_state = WorkerState { ready: Arc::new(AtomicBool::new(false)) };
+
     let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port))
         .await?;
     
-    let app = create_router().await;
+    let app = create_router(worker_state.clone()).await;
 
     tracing::info!("server listening on port: {}", port);
 
@@ -51,6 +61,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut worker_id = registration.worker_id;
 
     tracing::info!("worker registered: id={}, ttl={}s", worker_id, registration.ttl_secs);
+
+    //i am calling this here as engine initialization, even though there is no real engine here right now.
+    worker_state.ready.store(true, Ordering::Relaxed);
 
     // start heartbeat loop
     let heartbeat_interval = time::Duration::from_secs((registration.ttl_secs / 3).max(1));
@@ -120,10 +133,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-async fn create_router() -> Router {
+async fn create_router(state: WorkerState) -> Router {
 
     Router::new()
         .route("/generate", post(generate))
+        .route("/health", get(health))
+        .route("/ready", get(ready))
+        .with_state(state)
 }
 
 async fn generate(
@@ -191,4 +207,21 @@ async fn register_worker(
     let register_response= response.json::<RegisterResponse>().await?;
 
     Ok(register_response)
+}
+
+async fn health() -> (StatusCode, Json<Value>) {
+    (StatusCode::OK, Json(json!({"status": "ok"})))
+}
+
+async fn ready(
+    State(state): State<WorkerState>,
+) -> StatusCode {
+
+    let ready_flag = state.ready.load(Ordering::Relaxed);
+
+    if ready_flag {
+        return StatusCode::OK;
+    }
+
+    return StatusCode::SERVICE_UNAVAILABLE;
 }
