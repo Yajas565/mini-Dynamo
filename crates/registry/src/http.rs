@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use axum::{
     Router,
     extract::{State, Path, Json},
@@ -5,6 +7,7 @@ use axum::{
     http::StatusCode,
 };
 use common::discovery::{RegisterRequest, RegisterResponse, WorkerView};
+use serde_json::{Value, json};
 use crate::registry::{Registry, RegistryError};
 
 
@@ -15,6 +18,8 @@ pub fn create_router(registry: Registry) -> Router {
         .route("/heartbeat/{id}", post(heartbeat))
         .route("/workers", get(list_workers))
         .route("/worker/{id}", delete(remove_worker))
+        .route("/health", get(health))
+        .route("/ready", get(ready))
         .with_state(registry)
 }
 
@@ -61,3 +66,21 @@ async fn remove_worker(
     StatusCode::NOT_FOUND
 }
 
+async fn health() -> (StatusCode, Json<Value>) {
+
+    (StatusCode::OK, Json(json!({"status" : "ok"})))
+}
+
+async fn ready(
+    State(state): State<Registry>,
+) -> StatusCode {
+
+    let ready_flag = state.ready.load(Ordering::Relaxed);
+
+    if ready_flag {
+
+        return StatusCode::OK;
+    }
+
+    return StatusCode::SERVICE_UNAVAILABLE;
+}

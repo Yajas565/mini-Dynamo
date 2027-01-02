@@ -1,7 +1,6 @@
 use common::discovery::{RegisterRequest, RegisterResponse, WorkerView};
 use std::{
-    collections::HashMap,
-    sync::{RwLock, atomic::{AtomicU64, Ordering}, Arc},
+    collections::HashMap, sync::{Arc, RwLock, atomic::{AtomicBool, AtomicU64, Ordering}},
 };
 use tokio::time::{Instant, Duration};
 
@@ -16,6 +15,7 @@ pub struct Registry {
     inner: Arc<RwLock<HashMap<u64, WorkerRecord>>>,
     next_id: Arc<AtomicU64>,
     ttl: Duration,
+    pub ready: Arc<AtomicBool>,
 }
 
 #[derive(Debug)]
@@ -30,6 +30,7 @@ impl Registry {
             inner: Arc::new(RwLock::new(HashMap::new())),
             next_id: Arc::new(AtomicU64::new(1)),
             ttl: ttl,
+            ready: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -88,7 +89,7 @@ impl Registry {
         workers.retain(
             |id, worker| {
 
-                let expired = now.checked_duration_since(worker.last_seen).unwrap()  >= self.ttl;
+                let expired = now.saturating_duration_since(worker.last_seen)  >= self.ttl;
 
                 if expired {
                     removed_ids.push(*id);

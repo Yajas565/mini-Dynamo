@@ -1,5 +1,7 @@
 mod registry;
 mod http;
+use std::sync::atomic::Ordering;
+
 use tokio::time::{Instant, Duration, self};
 use registry::Registry;
 
@@ -34,9 +36,13 @@ async fn main() {
 
     tracing::info!("Registry listerning on port 3001");
 
-    let app = create_router(registry);
+    //marking the registry ready.
+    registry.ready.store(true, Ordering::Relaxed);
+
+    let app = create_router(registry.clone());
 
     axum::serve(listener, app)
         .await
         .expect("Registry server failed");
+
 }
