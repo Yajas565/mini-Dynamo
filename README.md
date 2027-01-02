@@ -27,7 +27,7 @@ Mini Dynamo rebuilds Dynamo's core ideas : a tokenizing HTTP frontend, worker re
 ## Architecture Diagram
 
 <p align="center">
-<img src="docs/claude_generated/request-flow.png" alt="Mini Dynamo request flow" width="75%" />
+<img src="docs/diagrams/request-flow.png" alt="Mini Dynamo request flow" width="75%" />
 </p>
 
 ## Project Structure
